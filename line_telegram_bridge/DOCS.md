@@ -25,7 +25,7 @@
 
 1. ใน Home Assistant ไปที่ **Settings > Apps** (รุ่นเก่า: **Add-ons**) กดติดตั้ง app ใหม่ แล้วเปิดเมนู **Repositories**
 2. เพิ่ม `https://github.com/mrkaqz/line-bridge-telegram-ha`
-3. เลือก **LINE Telegram Bridge** แล้วกด Install เครื่องจะ build เอง จึงใช้เวลาสักครู่และต้องต่ออินเทอร์เน็ต
+3. เลือก **LINE Telegram Bridge** แล้วกด Install เครื่องจะดาวน์โหลด image สำเร็จจาก GitHub
 
 ## 5. ตั้งค่าครั้งแรก
 

@@ -8,7 +8,7 @@ Home Assistant add-on (ในหน้าจอรุ่นใหม่เรี
 
 1. ใน Home Assistant ไปที่ Settings > Apps (รุ่นเก่า: Add-ons) เปิดหน้าติดตั้ง แล้วเลือกเมนู Repositories
 2. เพิ่ม `https://github.com/mrkaqz/line-bridge-telegram-ha`
-3. ติดตั้ง **LINE Telegram Bridge** (เครื่องจะ build เอง ครั้งแรกใช้เวลาสักครู่)
+3. ติดตั้ง **LINE Telegram Bridge** (ดึง image สำเร็จจาก GitHub ไม่ต้อง build บนเครื่อง)
 4. ทำตาม[คู่มือ](line_telegram_bridge/DOCS.md)
 
 ## English

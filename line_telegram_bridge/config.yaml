@@ -3,6 +3,9 @@ version: "0.1.0"
 slug: line_telegram_bridge
 description: บริดจ์ LINE บัญชีส่วนตัวไปยังกลุ่ม Telegram (ไคลเอนต์ไม่เป็นทางการ)
 url: https://github.com/mrkaqz/line-bridge-telegram-ha
+# Built by .github/workflows/build.yaml; the tag pulled is always `version`, so every change to the
+# app needs a new version here and in package.json.
+image: ghcr.io/mrkaqz/line-bridge-telegram-ha
 arch:
   - aarch64
   - amd64

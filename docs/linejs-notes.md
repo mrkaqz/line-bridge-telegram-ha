@@ -19,3 +19,14 @@ Read from library source, **not yet observed against LINE**. The go/no-go run co
 - สาเหตุ: gateway `/enc` ของ LINE ปฏิเสธคำขอตั้งแต่ 2026-11-18 ([linejs #280](https://github.com/evex-dev/linejs/issues/280)) ไม่ใช่ token เสีย
 - ทางเลี่ยงที่ผู้ดูแล linejs แนะนำ: `new BaseClient({ legy: { encrypted: false } })` ยังเป็น HTTPS และ Letter Sealing ไม่เปลี่ยน แต่ไม่มีชั้นเข้ารหัสเสริมของ LINE ตัว adapter จริงต้องตั้งค่านี้ด้วย
 - **อย่าสแกน QR ซ้ำเมื่อเจออาการนี้** login ใหม่ทำให้ token เดิมใช้ไม่ได้ และต้องบันทึก token ก่อนเรียก `ready()`
+
+## ผลทดสอบกับ LINE จริง (2026-12-27, linejs 3.6.14, `ANDROIDSECONDARY`, `legy.encrypted: false`)
+
+| ข้อ | ผล |
+|---|---|
+| QR login และเริ่มใหม่ด้วย token เดิม | ผ่าน (ปิดแล้วเปิดใหม่ ไม่ถาม QR) |
+| sync ครั้งแรกจาก revision 0 | ได้ `fullSync` พร้อม `nextRevision` และ 0 op ไม่มีประวัติเก่าตามมา |
+| คืนค่า cursor ตอนเริ่มใหม่ | รับ op ใหม่ต่อได้ แต่ยังไม่ได้ทดสอบข้อความที่ค้างตอนปิด |
+| 1:1 Letter Sealing เปิด รับและส่ง | ผ่าน ถอดรหัสได้ทั้งสองทาง |
+| echo ของข้อความที่ส่งเอง | id ตรงกับผลของ `sendMessage` มาหลังส่งเสร็จ 15 ms (วัดครั้งเดียว ลำดับอาจสลับได้) |
+| กลุ่ม, reply, รูป/ไฟล์, mute, ข้อความค้าง 10 นาที, Letter Sealing ปิด, อุปกรณ์อื่นไม่หลุด | ยังไม่ทดสอบ |

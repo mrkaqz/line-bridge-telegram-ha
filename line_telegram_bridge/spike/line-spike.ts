@@ -64,7 +64,9 @@ function savedToken(): string | undefined {
 }
 
 function makeBase(storage: FileStorage) {
-  const base = new BaseClient({ device: "ANDROIDSECONDARY", storage });
+  // LINE's extra-encrypted gateway (/enc) answers empty 404s since 2026-11-18, so use the plain
+  // path, which is still HTTPS: https://github.com/evex-dev/linejs/issues/280
+  const base = new BaseClient({ device: "ANDROIDSECONDARY", storage, legy: { encrypted: false } });
   // FileStorage does not persist the access token itself. Must be registered before login.
   base.on("update:authtoken", (token) => {
     storage.set("authToken", token).catch((e) => log(`! token save failed ${errText(e)}`));

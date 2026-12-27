@@ -12,3 +12,10 @@ Read from library source, **not yet observed against LINE**. The go/no-go run co
 - `uploadMediaByE2EE` accepts only `u`/`c` mids. `uploadObjTalk` returns an object id; whether it equals the message id is unverified.
 - `FileStorage` writes are not atomic and swallow errors. Use our own `BaseStorage` over SQLite.
 - Mute: `Chat.notificationDisabled` (groups), `Contact.settings & 1` (people, inferred), or `talk.getNotificationSettings`. The go/no-go run decides.
+
+## `/enc` ตอบ 404 (พบจริง 2026-12-27)
+
+- อาการ: สแกน QR ผ่าน แต่ `getProfile` ล้มด้วย `status=404 bodyLength=0`
+- สาเหตุ: gateway `/enc` ของ LINE ปฏิเสธคำขอตั้งแต่ 2026-11-18 ([linejs #280](https://github.com/evex-dev/linejs/issues/280)) ไม่ใช่ token เสีย
+- ทางเลี่ยงที่ผู้ดูแล linejs แนะนำ: `new BaseClient({ legy: { encrypted: false } })` ยังเป็น HTTPS และ Letter Sealing ไม่เปลี่ยน แต่ไม่มีชั้นเข้ารหัสเสริมของ LINE ตัว adapter จริงต้องตั้งค่านี้ด้วย
+- **อย่าสแกน QR ซ้ำเมื่อเจออาการนี้** login ใหม่ทำให้ token เดิมใช้ไม่ได้ และต้องบันทึก token ก่อนเรียก `ready()`

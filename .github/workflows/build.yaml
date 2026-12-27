@@ -1,0 +1,113 @@
+name: Build
+
+# Builds and tries the image on both architectures. On main it is also published, once per
+# version: a published version is never replaced, so a change needs a new version in config.yaml.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+defaults:
+  run:
+    shell: bash
+    working-directory: line_telegram_bridge
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm test
+
+  image:
+    needs: test
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Log in to the registry
+        if: github.event_name != 'pull_request'
+        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Read the version
+        id: version
+        run: |
+          version=$(sed -n 's/^version: "\(.*\)"$/\1/p' config.yaml)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          publish=false
+          if [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_EVENT_NAME" != pull_request ]]; then
+            if answer=$(docker buildx imagetools inspect "$IMAGE:$version" 2>&1); then
+              echo "::notice::$version is already published; it will not be replaced"
+            elif grep -qiE "not found|denied|403" <<< "$answer"; then
+              publish=true
+            else
+              echo "cannot tell whether $version is published: $answer"
+              exit 1
+            fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+      - name: Build
+        run: |
+          docker build --pull \
+            --build-arg BUILD_VERSION="${{ steps.version.outputs.version }}" \
+            --build-arg BUILD_ARCH="${{ matrix.arch }}" \
+            --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            -t "$IMAGE:${{ steps.version.outputs.version }}-${{ matrix.arch }}" .
+      - name: Try it
+        run: ../.github/try-image.sh "$IMAGE:${{ steps.version.outputs.version }}-${{ matrix.arch }}"
+      - name: Push
+        if: steps.version.outputs.publish == 'true'
+        run: docker push "$IMAGE:${{ steps.version.outputs.version }}-${{ matrix.arch }}"
+
+  publish:
+    needs: image
+    if: needs.image.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      packages: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Combine both architectures under the version
+        env:
+          TAG: ${{ needs.image.outputs.version }}
+        run: |
+          docker buildx imagetools create -t "$IMAGE:$TAG" "$IMAGE:$TAG-amd64" "$IMAGE:$TAG-aarch64"
+          docker buildx imagetools inspect "$IMAGE:$TAG"

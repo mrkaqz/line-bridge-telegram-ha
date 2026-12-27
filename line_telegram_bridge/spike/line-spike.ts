@@ -142,6 +142,7 @@ async function run() {
   const awaitingEcho = new Map<string, number>(); // message id -> send resolved time
   let listed: ChatEntry[] = [];
   let lastMedia: Message | undefined;
+  let uploadedOid: string | undefined; // object id of the latest OBS upload, "" if LINE returned none
   let ops = 0, catchUp = 0, reconnects = 0, errors = 0, syncs = 0;
   let lastPing = 0, lastSync = 0;
   const lastErrorAt = new Map<string, number>();
@@ -154,6 +155,7 @@ async function run() {
     if (t.includes("receives ping frame")) lastPing = Date.now();
     else if (t.includes("CONN died")) { reconnects++; log("! push connection closed, library will reconnect in 4s"); }
     else if (t.includes("sync error:")) log("!! push sync returned an error: the library stops requesting ops here. Restart `run`.");
+    else if (t === "Obs.uploadObjectForServiceResponse") uploadedOid = (data as { objId?: string }).objId ?? "";
     else if (t === "sync_result") {
       lastSync = Date.now();
       const res = (data as { res?: { success?: { fullSyncResponse?: { reasons?: unknown; nextRevision?: unknown }; operationResponse?: { operations?: unknown[] } } } }).res?.success;
@@ -283,8 +285,9 @@ async function run() {
     const route = mid.startsWith("r") ? "plain" : (forced ?? (await routeFor(mid)));
     log(`uploading ${type} (${data.size} bytes) route=${route}${forced ? " (forced)" : ""}`);
     if (route === "e2ee") {
+      uploadedOid = undefined;
       const sent = await base.obs.uploadMediaByE2EE({ data, oType: type, to: mid, filename: basename(path) });
-      reportSent(sent.id, `e2ee media, OID ${sent.contentMetadata?.OID ? "present" : "EMPTY (upload failed)"}`);
+      reportSent(sent.id, `e2ee media, upload OID ${uploadedOid ? "present" : "EMPTY (upload failed)"}, OID in send response ${sent.contentMetadata?.OID ? "present" : "absent"}`);
     } else {
       const { objId } = await base.obs.uploadObjTalk(mid, type, data, undefined, basename(path));
       if (!objId) throw new Error("plain upload returned no object id (the library does not check HTTP status)");
@@ -303,7 +306,8 @@ async function run() {
     } else if (lastMedia.chunks?.length) file = await base.obs.downloadMediaByE2EE(lastMedia);
     else file = await base.obs.downloadMessageData({ messageId: lastMedia.id });
     if (!file) throw new Error("download returned nothing");
-    const safe = basename(file.name || "media.bin").replace(/[^\p{L}\p{M}\p{N}._ -]/gu, "_").slice(-80);
+    const named = file.name && file.name !== "undefined" ? file.name : String(lastMedia.contentType) === "IMAGE" ? "image.jpg" : "media.bin";
+    const safe = basename(named).replace(/[^\p{L}\p{M}\p{N}._ -]/gu, "_").slice(-80);
     const target = join(DATA, `${Date.now()}-${safe}`);
     await writeFile(target, new Uint8Array(await file.arrayBuffer()), { mode: 0o600 });
     log(`saved ${file.size} bytes -> ${target} (${lastMedia.chunks?.length ? "e2ee" : "plain"})`);
@@ -382,6 +386,9 @@ async function run() {
     if (!["send", "reply", "image", "file"].includes(cmd)) return log("commands: chats | send <n> <text> | reply <n> <text> | image <n> <path> [plain|e2ee] | file <n> <path> [plain|e2ee] | save | status | quit");
     const chat = listed[Number(n) - 1];
     if (!chat || !arg) return log("usage: <cmd> <n> <text|path>  (run `chats` first for <n>)");
+    // Numbers move when the list is reordered, so never message a chat that is not part of this test.
+    if (!lastIn.has(chat.mid)) return log(`! not sent: "${chat.name}" has not messaged this account in this run. Run \`chats\` and check the number`);
+    log(`to: ${chat.name}`);
     if (cmd === "send") return sendText(chat.mid, arg);
     if (cmd === "reply") {
       const last = lastIn.get(chat.mid);

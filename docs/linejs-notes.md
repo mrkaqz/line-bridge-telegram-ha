@@ -33,5 +33,12 @@ Read from library source, **not yet observed against LINE**. The go/no-go run co
 | เข้ากลุ่มใหม่ | ข้อความระบบมาเป็น `RECEIVE_MESSAGE` ชนิด `CHATEVENT` adapter ต้องจัดเป็น `other` ไม่ส่งไป Telegram |
 | `getNotificationSettings` | รับเฉพาะ mid ของคน ถ้ามี mid กลุ่มปนจะได้ `ILLEGAL_ARGUMENT` ทั้งคำขอ กลุ่มใช้ `Chat.notificationDisabled` |
 | รับรูปในกลุ่ม (E2EE) | ผ่าน ได้ไฟล์ JPEG ครบ แต่ `File.name` เป็นข้อความ `"undefined"` adapter ต้องตั้งชื่อเอง |
-| ส่งรูป 1:1 (E2EE) | LINE รับข้อความและ echo id ตรง แต่ผล `sendMessage` ไม่มี `OID` ยังไม่ยืนยันว่าปลายทางเปิดรูปได้ |
-| reply, ส่งไฟล์, mute, ข้อความค้าง 10 นาที, Letter Sealing ปิด, อุปกรณ์อื่นไม่หลุด | ยังไม่ทดสอบ |
+| Reply ในกลุ่ม | ผ่าน `relatedMessageId` ตรงกับข้อความต้นทาง |
+| ส่งรูปและไฟล์ในกลุ่ม (E2EE) | ผ่าน ปลายทางเปิดได้ ผล `sendMessage` ไม่มี `OID` เสมอ ให้ดู OID จาก log `Obs.uploadObjectForServiceResponse` แทน |
+| สถานะ mute | ผ่าน กลุ่ม: `Chat.notificationDisabled` คน: `Contact.settings & 1` ตรงกับ `getNotificationSettings` ใช้เวลาราว 1 นาทีกว่าค่าจะเปลี่ยน |
+| ปิดราว 10 นาทีแล้วรับข้อความค้าง | ผ่าน 6 จาก 6 ข้อความ (1:1 และกลุ่ม) ครบ ไม่ซ้ำ เรียงถูก ถอดรหัสได้ |
+| LINE บนมือถือและเดสก์ท็อป | ไม่หลุด |
+
+**ผล: ผ่าน go/no-go ไปต่อได้**
+
+ยังไม่ทดสอบ: Letter Sealing ปิด, เน็ตหลุดแล้วกลับเอง, ถูกถอดอุปกรณ์, วิดีโอ/เสียง/สติกเกอร์/unsend

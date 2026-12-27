@@ -61,3 +61,11 @@ test("packaging files use LF", () => {
   ];
   for (const file of files) assert.ok(!read(file).includes("\r"), file);
 });
+
+test("the app writes English only", () => {
+  for (const file of readdirSync(new URL("src/", app), { recursive: true, withFileTypes: true })) {
+    if (!file.isFile()) continue;
+    const found = readFileSync(`${file.parentPath}/${file.name}`, "utf8").split("\n").filter((l) => /\p{Script=Thai}/u.test(l));
+    assert.deepEqual(found, [], file.name);
+  }
+});

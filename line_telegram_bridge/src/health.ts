@@ -15,7 +15,7 @@ export const systemClock: Clock = {
 export const DISCONNECT_NOTICE_MS = 5 * 60_000;
 
 export class Health {
-  status: LineStatus | "unknown" = "unknown";
+  status: LineStatus | "unknown" | "logged_out" = "unknown";
   #clock: Clock;
   #notify: (text: string) => void;
   #timer: unknown;
@@ -28,6 +28,8 @@ export class Health {
 
   update(status: LineStatus): void {
     const previous = this.status;
+    // after a logout only a new connection is news
+    if (previous === "logged_out" && status !== "connected") return;
     if (status === "disconnected") {
       // A dead session also disconnects; keep reporting it as the session problem.
       if (previous === "session_lost") return;
@@ -35,7 +37,7 @@ export class Health {
       if (previous !== "disconnected" && !this.#notified) {
         this.#timer = this.#clock.setTimeout(() => {
           this.#notified = true;
-          this.#notify("⚠️ การเชื่อมต่อ LINE หลุดมาเกิน 5 นาทีแล้ว กำลังพยายามต่อใหม่");
+          this.#notify("⚠️ LINE has been disconnected for over 5 minutes. Still trying to reconnect");
         }, DISCONNECT_NOTICE_MS);
       }
       return;
@@ -45,21 +47,28 @@ export class Health {
     if (status === "session_lost") {
       if (previous !== "session_lost") {
         this.#notified = true;
-        this.#notify("⚠️ เซสชัน LINE หลุด ใช้ /login เพื่อเข้าสู่ระบบใหม่");
+        this.#notify("⚠️ LINE session lost. Use /login to log in again");
       }
       return;
     }
     if (this.#notified) {
       this.#notified = false;
-      this.#notify("✅ เชื่อมต่อ LINE ได้อีกครั้งแล้ว");
+      this.#notify("✅ LINE is connected again");
     }
   }
 
   /** A login replaced the dead session: from here on this is an ordinary connection. */
   loggedIn(): void {
-    if (this.status !== "session_lost") return;
+    if (this.status !== "session_lost" && this.status !== "logged_out") return;
     this.status = "unknown";
     this.#notified = false;
+  }
+
+  /** The owner asked for it, so there is nothing to report. */
+  loggedOut(): void {
+    this.stop();
+    this.#notified = false;
+    this.status = "logged_out";
   }
 
   stop(): void {

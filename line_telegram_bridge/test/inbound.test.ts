@@ -111,7 +111,7 @@ test("rule 3: permanent errors post a notice and mark failed, and the chat moves
   w.line.emit("u1", "next", { replyTo: "none" });
   await w.clock.advance(100);
   assert.equal(w.store.counts().failed, 1);
-  assert.equal(w.tg.texts(topic).filter((s) => s.includes("ไม่สำเร็จ")).length, 1);
+  assert.equal(w.tg.texts(topic).filter((s) => s.includes("Could not forward")).length, 1);
   assert.ok(w.tg.texts(topic).includes("next"));
   assert.ok(!w.tg.texts(topic).includes("poison"));
 });
@@ -167,7 +167,7 @@ test("rule 4: topic name is at most 128, not cut inside a code point, never empt
   w.line.emit("long", "x");
   w.line.emit("blank", "x");
   await flush();
-  assert.deepEqual(w.tg.topics.map((x) => x.name).sort(), ["a".repeat(127), "แชต LINE"].sort());
+  assert.deepEqual(w.tg.topics.map((x) => x.name).sort(), ["a".repeat(127), "LINE chat"].sort());
 });
 
 test("rule 5: a text backlog is merged up to 4096, replies stay alone, ids all map", async (t) => {
@@ -244,9 +244,9 @@ test("rule 6: prefixes for groups and own messages, placeholders for the rest", 
   };
   assert.equal(await send("u1", "hi"), "hi");
   assert.equal(await send("g1", "hi", { sender: "Nok" }), "Nok: hi");
-  assert.equal(await send("u1", "mine", { isOwn: true }), "คุณ (จาก LINE): mine");
-  assert.equal(await send("g1", "mine", { isOwn: true }), "คุณ (จาก LINE): mine");
-  assert.equal(await send("u1", { type: "undecryptable" }), "[ถอดรหัสไม่ได้ เปิดดูใน LINE]");
+  assert.equal(await send("u1", "mine", { isOwn: true }), "You (from LINE): mine");
+  assert.equal(await send("g1", "mine", { isOwn: true }), "You (from LINE): mine");
+  assert.equal(await send("u1", { type: "undecryptable" }), "[Cannot decrypt, open it in LINE]");
   assert.match((await send("u1", { type: "unsupported", name: "CONTACT" }))!, /CONTACT/);
   assert.match((await send("u1", { type: "location", latitude: 13.7, longitude: 100.5 }))!, /q=13\.7,100\.5/);
   await send("g1", { type: "sticker", url: "https://x" }, { sender: "Nok" });
@@ -275,7 +275,7 @@ test("rule 6: unsend keeps the original and notes it, even right behind its mess
   await flush();
   assert.equal(w.tg.sent.length, 2);
   assert.equal(w.tg.sent[0]!.text, "oops");
-  assert.match(w.tg.sent[1]!.text!, /ยกเลิกการส่ง/);
+  assert.match(w.tg.sent[1]!.text!, /was unsent in LINE/);
   assert.equal(w.tg.sent[1]!.replyTo, w.tg.sent[0]!.id);
   w.line.unsend("u1", "never-seen");
   await flush();
@@ -347,7 +347,7 @@ test("a group setup problem keeps messages pending, notifies once, and delivers 
     if (broken) throw new TelegramPermanentError("no rights");
     return next++;
   };
-  const warnings = () => w.tg.texts(null).filter((s) => s.includes("สร้างหัวข้อ")).length;
+  const warnings = () => w.tg.texts(null).filter((s) => s.includes("Cannot create topics")).length;
   w.line.emit("a", "a1", { replyTo: "none" });
   w.line.emit("b", "b1", { replyTo: "none" });
   w.line.emit("a", "a2", { replyTo: "none" });

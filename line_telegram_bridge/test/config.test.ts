@@ -30,11 +30,11 @@ test("setup mode when an id is missing, empty or zero", (t) => {
   }
 });
 
-test("bad values name the option in Thai and never show the token", (t) => {
+test("bad values name the option in English and never show the token", (t) => {
   const check = (options: unknown, name: string) => {
     assert.throws(() => readConfig(dir(t, options)), (error: Error) => {
       assert.match(error.message, new RegExp(name), error.message);
-      assert.match(error.message, /[\u0E00-\u0E7F]/);
+      assert.doesNotMatch(error.message, /\p{Script=Thai}/u);
       assert.ok(!String(error.stack).includes("SECRET"));
       assert.equal(error.cause, undefined);
       return true;

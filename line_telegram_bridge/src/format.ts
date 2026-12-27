@@ -7,7 +7,7 @@ export const LINE_MEDIA_MAX = 50 * 1024 * 1024;
 export const TG_DOWNLOAD_MAX = 20 * 1024 * 1024;
 
 export function prefix(event: LineEvent, isOwn: boolean, chatKind: ChatKind): string {
-  if (isOwn) return "คุณ (จาก LINE): ";
+  if (isOwn) return "You (from LINE): ";
   return chatKind === "user" ? "" : `${event.sender.name}: `;
 }
 
@@ -15,19 +15,19 @@ export function prefix(event: LineEvent, isOwn: boolean, chatKind: ChatKind): st
 export function describe(content: LineContent): string {
   switch (content.type) {
     case "text":
-      return content.text.trim() ? content.text : "[ข้อความว่าง]";
+      return content.text.trim() ? content.text : "[Empty message]";
     case "location": {
       const link = `https://maps.google.com/?q=${content.latitude},${content.longitude}`;
-      return ["📍 ตำแหน่ง", content.title, content.address, link].filter(Boolean).join("\n");
+      return ["📍 Location", content.title, content.address, link].filter(Boolean).join("\n");
     }
     case "undecryptable":
-      return "[ถอดรหัสไม่ได้ เปิดดูใน LINE]";
+      return "[Cannot decrypt, open it in LINE]";
     case "unsupported":
-      return `[ข้อความชนิด ${content.name} ยังไม่รองรับ เปิดดูใน LINE]`;
+      return `[Unsupported message type: ${content.name}. Open it in LINE]`;
     case "media":
       return `[${content.media}]`;
     case "sticker":
-      return "[สติกเกอร์]";
+      return "[Sticker]";
   }
 }
 
@@ -58,6 +58,11 @@ export function splitText(text: string, max = TG_TEXT_MAX): string[] {
   return parts.length > 1 ? parts.filter((p) => p.trim() !== "") : parts;
 }
 
+/** A name chosen by someone else, kept to its own line. */
+export function oneLine(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
 export function topicName(name: string): string {
-  return truncate(name.trim(), TOPIC_NAME_MAX).trim() || "แชต LINE";
+  return truncate(name.trim(), TOPIC_NAME_MAX).trim() || "LINE chat";
 }

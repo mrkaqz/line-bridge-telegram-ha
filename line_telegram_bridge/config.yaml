@@ -1,7 +1,7 @@
 name: LINE Telegram Bridge
-version: "0.1.0"
+version: "0.2.0"
 slug: line_telegram_bridge
-description: บริดจ์ LINE บัญชีส่วนตัวไปยังกลุ่ม Telegram (ไคลเอนต์ไม่เป็นทางการ)
+description: Bridge from a personal LINE account to a Telegram group (unofficial LINE client)
 url: https://github.com/mrkaqz/line-bridge-telegram-ha
 # Built by .github/workflows/build.yaml; the tag pulled is always `version`, so every change to the
 # app needs a new version here and in package.json.

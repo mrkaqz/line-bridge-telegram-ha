@@ -260,6 +260,16 @@ export class Store {
     );
   }
 
+  /** A chat found by /new, stored so that it has a number. What getChat said is left alone. */
+  listChat(mid: string, kind: ChatKind, name: string): number {
+    this.#run(
+      `INSERT INTO chats (mid, kind, name) VALUES (?, ?, ?)
+       ON CONFLICT (mid) DO UPDATE SET kind = excluded.kind, name = excluded.name WHERE fetched_at IS NULL`,
+      mid, kind, name,
+    );
+    return this.chat(mid)!.num;
+  }
+
   setTopic(mid: string, topicId: number): void {
     this.#run(
       "INSERT INTO chats (mid, topic_id) VALUES (?, ?) ON CONFLICT (mid) DO UPDATE SET topic_id = excluded.topic_id",

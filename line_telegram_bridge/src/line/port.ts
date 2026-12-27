@@ -47,6 +47,12 @@ export interface LineChat {
   official: boolean;
 }
 
+export interface LineListedChat {
+  mid: string;
+  kind: ChatKind;
+  name: string;
+}
+
 export interface LineSendResult {
   messageId: string | null;
 }
@@ -70,6 +76,8 @@ export interface LinePort {
   download(event: LineEvent): Promise<LineFile>;
   /** LineRejectedError: LINE refuses to describe this chat (a room, a group we left). */
   getChat(mid: string): Promise<LineChat>;
+  /** Friends (not blocked ones) and joined groups. Same error rules as getChat. */
+  listChats(): Promise<LineListedChat[]>;
   /** messageId null means the echo of this send cannot be recognised, so it will show up again. */
   sendText(chatMid: string, text: string, opts?: { replyTo?: string }): Promise<LineSendResult>;
   sendMedia(
@@ -83,6 +91,13 @@ export interface LinePort {
    * Emits "connected" through onStatus once connected.
    */
   start(cursor: Cursor | null): Promise<void>;
+  /**
+   * Ends this device's session at LINE and deletes it here; the account is remembered, so login()
+   * still refuses another one. Resolves: logged out (also when LINE already held the session
+   * invalid, or there was none). Throws: not logged out, nothing deleted, and the stream may be
+   * stopped, so call start() again. Refused while a login is in progress.
+   */
+  logout(): Promise<void>;
   /** Also aborts a login in progress. */
   stop(): Promise<void>;
   /**

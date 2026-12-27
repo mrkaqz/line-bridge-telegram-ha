@@ -588,7 +588,7 @@ export class SetupBot {
     this.#poller.start(({ message: m }) => {
       if (!m?.from || m.from.is_bot || parseCommand(m.text)?.name !== "id") return;
       const text = `owner_id: ${m.from.id}\nchat_id: ${m.chat.id}\n` +
-        "นำสองค่านี้ไปใส่ในหน้าตั้งค่าของ add-on แล้วรีสตาร์ท";
+        "Enter these two values on the app's Configuration tab, then restart the app";
       void this.#api.sendMessage(m.chat.id, text,
         m.is_topic_message ? { message_thread_id: m.message_thread_id } : {},
         AbortSignal.timeout(this.#limits.requestMs) as Signal,

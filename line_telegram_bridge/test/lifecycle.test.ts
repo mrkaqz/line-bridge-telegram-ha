@@ -59,7 +59,7 @@ test("rule 13: warns at startup when others are in the group", async (t) => {
   await w.stop();
   w.tg.members = 3;
   await w.start();
-  assert.match(notices(w)[0]!, /สมาชิกอื่น/);
+  assert.match(notices(w)[0]!, /members besides you/);
 });
 
 test("rule 14: nothing private reaches the log", async (t) => {
@@ -190,7 +190,7 @@ test("only one LINE start at a time, and a stale failing retry is ignored", asyn
   gate.reject(new LineSessionError());
   await flush();
   assert.equal(w.line.of("start").length, 3);
-  assert.ok(!notices(w).some((s) => s.includes("เซสชัน")), notices(w).join());
+  assert.ok(!notices(w).some((s) => s.includes("session")), notices(w).join());
   await w.clock.advance(10 * 60_000);
   assert.equal(w.line.of("start").length, 3);
 });
@@ -213,9 +213,9 @@ test("after /login a start that keeps failing is reported as a disconnect", asyn
   const w = setup(t);
   w.line.fail.start = [new LineSessionError(), ...Array.from({ length: 30 }, () => new Error("net"))];
   await w.start();
-  assert.equal(notices(w).filter((n) => n.includes("เซสชัน LINE หลุด")).length, 1);
+  assert.equal(notices(w).filter((n) => n.includes("LINE session lost")).length, 1);
   w.tg.say(null, "/login");
   await flush();
   for (let i = 0; i < 6; i++) await w.clock.advance(60_000);
-  assert.equal(notices(w).filter((n) => n.includes("หลุดมาเกิน 5 นาที")).length, 1);
+  assert.equal(notices(w).filter((n) => n.includes("disconnected for over 5 minutes")).length, 1);
 });

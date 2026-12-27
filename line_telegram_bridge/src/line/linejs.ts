@@ -13,7 +13,7 @@ import { systemClock } from "../health.ts";
 import type { Clock } from "../health.ts";
 import { LineRejectedError, LineSessionError } from "./port.ts";
 import type {
-  Cursor, LineChat, LineContent, LineEvent, LineFile, LinePort, LineSendResult, LineStatus, RawLineOp,
+  Cursor, LineChat, LineContent, LineEvent, LineFile, LineListedChat, LinePort, LineSendResult, LineStatus, RawLineOp,
 } from "./port.ts";
 import { SessionStore } from "./session.ts";
 
@@ -52,6 +52,11 @@ const HEALTHY_MS = 60_000;
 const STALL_MS = 120_000;
 /** How long a sync result may take to follow an unreadable push frame. */
 const PARSE_MS = 10_000;
+/** How long the friend and group list is reused, so that searches do not hammer LINE. */
+const LIST_MS = 10 * 60_000;
+const LIST_BATCH = 100;
+/** A guard against a page token that never ends. */
+const LIST_PAGES = 100;
 const MEDIA_MAX = 50 * 1024 * 1024;
 /** Room for encryption overhead above the bridge's own limit. */
 const DOWNLOAD_LIMIT = MEDIA_MAX + 1024 * 1024;
@@ -63,6 +68,36 @@ const CHAT_MID = /^[ucr][0-9a-f]{32}$/;
 const MEDIA_TYPES: Record<string, "image" | "video" | "audio" | "file"> = {
   IMAGE: "image", VIDEO: "video", AUDIO: "audio", FILE: "file",
 };
+
+/**
+ * AuthService.logoutZ exactly as the library writes it: a compact protocol call with no arguments,
+ * so nothing but the token says which session ends. The library's own method is not used, because
+ * it does not know the reply's fields and reports success when LINE refuses.
+ */
+const LOGOUT = new Uint8Array([0x82, 0x21, 0x00, 0x07, ...Buffer.from("logoutZ"), 0x00]);
+const REPLY = 2;
+
+/** Resolves only on a clear yes. */
+async function logoutCall(base: BaseClient, signal: AbortSignal): Promise<void> {
+  const response = await base.fetch(`https://${base.request.endpoint}/RS4`, {
+    method: "POST", headers: base.request.getHeader("POST"), body: LOGOUT, signal,
+  });
+  const next = response.headers.get("x-line-next-access");
+  try {
+    const reply: any = base.thrift.readThrift(Buffer.from(await response.arrayBuffer()));
+    const refusal = reply.data[1];
+    if (refusal) {
+      const { code } = base.thrift.rename_thrift("TalkException", refusal) as { code?: unknown };
+      throw Object.assign(new Error("LINE refused the logout"), { name: "RequestError", data: { code } });
+    }
+    if (!response.ok || reply._info.mtype !== REPLY || reply._info.fname !== "logoutZ") {
+      throw new Error("unclear answer to the logout");
+    }
+  } catch (error) {
+    if (next) base.emit("update:authtoken", next); // still logged in: keep the token current
+    throw error;
+  }
+}
 
 interface Call {
   /** The request that sends the message has left. */
@@ -174,9 +209,12 @@ export class LinejsLine implements LinePort {
   #retry: unknown;
   #lifetime = new AbortController();
   #login: AbortController | undefined;
+  /** A logout under way. */
+  #leaving: Promise<void> | undefined;
 
   #calls = new AsyncLocalStorage<Call>();
   #names = new Map<string, string>();
+  #listed: { chats: LineListedChat[]; at: number; epoch: number } | undefined;
   #raw = new WeakMap<LineEvent, any>();
   #failures = new Map<string, number>();
 
@@ -339,7 +377,8 @@ export class LinejsLine implements LinePort {
   }
 
   #lose(): void {
-    if (this.#lost) return;
+    // during a logout the session is meant to end
+    if (this.#lost || this.#leaving) return;
     this.#lost = true;
     this.#generation++;
     this.#dropConnection();
@@ -691,6 +730,71 @@ export class LinejsLine implements LinePort {
     };
   }
 
+  async listChats(): Promise<LineListedChat[]> {
+    const { base } = this.#ready();
+    const epoch = this.#epoch; // moves on a login, which makes the list another login's
+    const cached = this.#listed;
+    if (cached?.epoch === epoch && this.#clock.now() - cached.at < LIST_MS) return cached.chats;
+    try {
+      const chats = [...await this.#friends(base), ...await this.#groups(base)];
+      this.#listed = { chats, at: this.#clock.now(), epoch };
+      return chats;
+    } catch (error) {
+      this.#log("line_list_failed", { error: errorName(error) });
+      if (isAuth(error)) throw new LineSessionError("LINE session rejected");
+      throw new Error("LINE chat list failed");
+    }
+  }
+
+  /** The calls the live spike used, one batch at a time. */
+  async #friends(base: BaseClient): Promise<LineListedChat[]> {
+    const mids: string[] = [];
+    let userPageToken = "";
+    for (let page = 0; page < LIST_PAGES; page++) {
+      const request: any = { blockStatus: "NOT_BLOCK", ...(userPageToken && { userPageToken }) };
+      const response: any = await this.#bounded(base.relation.getUserFriendIds({ request }), CALL_MS);
+      mids.push(...(response.userFriendMids ?? []));
+      userPageToken = response.nextUserPageToken ?? "";
+      if (!userPageToken) break;
+    }
+    const chats: LineListedChat[] = [];
+    for (let i = 0; i < mids.length; i += LIST_BATCH) {
+      const batch = mids.slice(i, i + LIST_BATCH);
+      let contacts: any[];
+      try {
+        const response: any = await this.#bounded(base.talk.getContactsV2({ mids: batch }), CALL_MS);
+        contacts = batch.map((mid) => response.contacts?.[mid]?.contact);
+      } catch (error) {
+        if (isAuth(error) || isNetwork(error)) throw error;
+        const others: any = await this.#bounded(base.talk.getContacts({ mids: batch }), CALL_MS);
+        contacts = batch.map((mid) => others?.find((contact: any) => contact?.mid === mid));
+      }
+      batch.forEach((mid, at) => {
+        const name = contacts[at]?.displayNameOverridden || contacts[at]?.displayName;
+        if (name) chats.push({ mid, kind: "user", name: String(name) });
+      });
+    }
+    return chats;
+  }
+
+  /** Joined groups only, not invitations. */
+  async #groups(base: BaseClient): Promise<LineListedChat[]> {
+    const all: any = await this.#bounded(
+      base.talk.getAllChatMids({ request: { withMemberChats: true } as any, syncReason: "INTERNAL" }), CALL_MS);
+    const mids: string[] = all.memberChatMids ?? [];
+    const chats: LineListedChat[] = [];
+    for (let i = 0; i < mids.length; i += LIST_BATCH) {
+      const response: any = await this.#bounded(base.talk.getChats(
+        { chatMids: mids.slice(i, i + LIST_BATCH), withMembers: false, withInvitees: false }), CALL_MS);
+      for (const chat of response.chats ?? []) {
+        if (!chat?.chatMid || !chat.chatName) continue;
+        const mid = String(chat.chatMid);
+        chats.push({ mid, kind: mid.startsWith("r") ? "room" : "group", name: String(chat.chatName) });
+      }
+    }
+    return chats;
+  }
+
   async download(event: LineEvent): Promise<LineFile> {
     const { content, messageId } = event;
     if (content.type !== "sticker" && content.type !== "media") throw new LineRejectedError("nothing to download");
@@ -862,6 +966,8 @@ export class LinejsLine implements LinePort {
     send: (base: BaseClient, call: Call) => Promise<LineSendResult>,
     ms = SEND_MS,
   ): Promise<LineSendResult> {
+    // which of "sent" and "no session" it will be is only known afterwards
+    if (this.#leaving) await this.#leaving.catch(() => {});
     if (this.#lost) throw new LineSessionError("LINE session lost");
     const api = this.#api;
     if (!api) throw new LineRejectedError("LINE is not connected");
@@ -914,6 +1020,61 @@ export class LinejsLine implements LinePort {
     });
   }
 
+  // ---- logout ----
+
+  async logout(): Promise<void> {
+    if (this.#login) throw new Error("LINE login in progress");
+    this.#leaving ??= this.#leave().finally(() => (this.#leaving = undefined));
+    return this.#leaving;
+  }
+
+  async #leave(): Promise<void> {
+    // The stream first, so that the session ending cannot look like losing it.
+    this.#generation++;
+    this.#clock.clearTimeout(this.#retry);
+    if (this.#api) this.#halt(this.#api);
+    try {
+      // its new tokens must be saved in case the logout fails, and used if it does not
+      await this.#refreshing?.catch(() => {});
+      await this.#verifyPending();
+      if (this.#session.get("active", "authToken")) await this.#endSession();
+    } catch (error) {
+      this.#log("line_logout_failed", { error: errorName(error) });
+      throw new Error("LINE logout failed");
+    }
+    // From here on nothing an older connection saves is stored.
+    this.#epoch++;
+    this.#generation++;
+    this.#dropConnection();
+    this.#session.forget();
+    this.#lost = true;
+    this.#status = undefined;
+    this.#log("line_logged_out");
+  }
+
+  /** Returns once LINE has ended this session, or says that it is not valid any more. */
+  async #endSession(): Promise<void> {
+    const epoch = this.#epoch;
+    const current = () => !this.#closed && epoch === this.#epoch;
+    const { base } = this.#create(this.#session.storage("active", current));
+    base.authToken = this.#session.get("active", "authToken");
+    base.on("update:authtoken", (token: string) => {
+      if (!current()) return;
+      base.authToken = token;
+      this.#session.set("active", "authToken", token);
+    });
+    this.#shareRefresh(base);
+    try {
+      // through the library first: it refreshes an expired token
+      await this.#bounded(base.talk.getProfile(), CALL_MS);
+      const signal = AbortSignal.any([this.#lifetime.signal, AbortSignal.timeout(CALL_MS)]);
+      await this.#bounded(logoutCall(base, signal), CALL_MS);
+    } catch (error) {
+      // "must refresh" means the session lives on
+      if (!isAuth(error) || codeOf(error).startsWith("MUST_REFRESH")) throw error;
+    }
+  }
+
   // ---- login ----
 
   async login(callbacks: {
@@ -921,6 +1082,7 @@ export class LinejsLine implements LinePort {
     onPin: (pin: string) => void | Promise<void>;
   }): Promise<void> {
     if (this.#login) throw new Error("LINE login already in progress");
+    if (this.#leaving) throw new Error("LINE logout in progress");
     const abort = (this.#login = new AbortController());
     const stopped = this.#lifetime.signal;
     const running: Promise<unknown>[] = [];

@@ -169,6 +169,6 @@ test("setup mode: /id is answered in that chat and topic with both ids, all else
   assert.equal(rest.length, 0);
   assert.equal(reply!.chat_id, -777);
   assert.equal(reply!.message_thread_id, 12);
-  assert.match(reply!.text, /^owner_id: 42\nchat_id: -777\n.*รีสตาร์ท/s);
+  assert.match(reply!.text, /^owner_id: 42\nchat_id: -777\n.*then restart the app/s);
   assert.equal(api.calls.some((c) => c.method !== "getUpdates" && c.method !== "sendMessage"), false);
 });

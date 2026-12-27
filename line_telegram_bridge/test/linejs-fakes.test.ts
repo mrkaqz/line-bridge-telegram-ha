@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
+import { BaseClient } from "@evex-dev/linejs/base";
 import { LinejsLine } from "../src/line/linejs.ts";
 import type { LineConnection, LinejsOptions } from "../src/line/linejs.ts";
 import type { LineStatus, RawLineOp } from "../src/line/port.ts";
@@ -17,7 +18,15 @@ export const ROOM = "r" + "4".repeat(32);
 
 type Fn = (...args: any[]) => any;
 
+/** The library's own wire format, so that replies are read the way real ones are. */
+const { thrift } = new BaseClient({ device: "ANDROIDSECONDARY" });
+
 export class FakeBase {
+  thrift = thrift;
+  request = {
+    endpoint: "legy.line-apps.com",
+    getHeader: (): Record<string, string> => ({ "x-line-access": this.authToken ?? "" }),
+  };
   listeners = new Map<string, Fn[]>();
   authToken: string | undefined;
   profile: { mid: string } | undefined;
@@ -55,10 +64,14 @@ export class FakeBase {
         contacts: Object.fromEntries(mids.map((mid) => [mid, { contact: { mid, displayName: `name-${mid.slice(-1)}`, settings: 0 } }])),
       }),
       getContacts: async () => [],
+      getAllChatMids: async () => ({ memberChatMids: [], invitedChatMids: [] }),
       getChats: async () => ({ chats: [{ chatName: "Team", notificationDisabled: false }] }),
     });
     this.auth = api("auth", { tryRefreshToken: async () => {} });
-    this.relation = api("relation", { getContactsV3: async () => ({ responses: [] }) });
+    this.relation = api("relation", {
+      getContactsV3: async () => ({ responses: [] }),
+      getUserFriendIds: async () => ({ userFriendMids: [], nextUserPageToken: "" }),
+    });
     this.e2ee = api("e2ee", {
       decryptE2EEMessage: async (m: any) => {
         m.text = "decrypted";

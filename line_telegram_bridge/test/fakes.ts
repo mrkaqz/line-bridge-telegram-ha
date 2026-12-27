@@ -5,7 +5,7 @@ import type { TestContext } from "node:test";
 import { Bridge } from "../src/bridge.ts";
 import type { Clock } from "../src/health.ts";
 import type {
-  Cursor, LineChat, LineContent, LineEvent, LinePort, LineSendResult, LineStatus, RawLineOp,
+  Cursor, LineChat, LineContent, LineEvent, LineListedChat, LinePort, LineSendResult, LineStatus, RawLineOp,
 } from "../src/line/port.ts";
 import { Store } from "../src/store.ts";
 import type { TelegramPort, TgIncoming, TgMedia } from "../src/telegram-port.ts";
@@ -79,6 +79,8 @@ export class FakeLine extends Scripted implements LinePort {
   opHandler: (op: RawLineOp) => void = () => {};
   statusHandler: (status: LineStatus) => void = () => {};
   chats = new Map<string, LineChat>();
+  /** What listChats returns. */
+  list: LineListedChat[] = [];
   nextId = 1;
   revision = 100;
   startedWith: (Cursor | null)[] = [];
@@ -100,6 +102,9 @@ export class FakeLine extends Scripted implements LinePort {
     return this.call<LineChat>("getChat", [mid], () =>
       this.chats.get(mid) ?? { kind: "user", name: `chat ${mid}`, muted: false, official: false });
   }
+  listChats() {
+    return this.call<LineListedChat[]>("listChats", [], () => this.list);
+  }
   sendText(chatMid: string, text: string, opts?: { replyTo?: string }) {
     return this.call<LineSendResult>("sendText", [chatMid, text, opts], () => ({ messageId: `sent${this.nextId++}` }));
   }
@@ -118,6 +123,10 @@ export class FakeLine extends Scripted implements LinePort {
   }
   login(callbacks: Parameters<LinePort["login"]>[0]) {
     return this.call("login", [callbacks], () => {});
+  }
+
+  logout() {
+    return this.call("logout", [], () => {});
   }
 
   /** Emits one op the way the real adapter would. */

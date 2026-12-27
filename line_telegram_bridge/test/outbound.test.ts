@@ -64,8 +64,8 @@ test("rule 9: General text gets a hint, an unknown topic a notice, nothing is se
   w.tg.say(null, "hello");
   w.tg.say(999, "hello");
   await flush();
-  assert.match(w.tg.texts(null).at(-1)!, /หัวข้อของแชต/);
-  assert.match(w.tg.texts(999).at(-1)!, /ไม่ได้ผูก/);
+  assert.match(w.tg.texts(null).at(-1)!, /in a chat topic.*\/new/);
+  assert.match(w.tg.texts(999).at(-1)!, /not linked/);
   assert.equal(w.line.of("sendText").length, 0);
 });
 
@@ -83,9 +83,9 @@ test("rule 7: oversize Telegram files are refused before and after download", as
 });
 
 for (const [name, error, wording, state] of [
-  ["rejected", new LineRejectedError(), /ปฏิเสธ/, "failed"],
+  ["rejected", new LineRejectedError(), /^❌ Not sent: LINE refused/, "failed"],
   ["session", new LineSessionError(), /\/login/, "failed"],
-  ["unknown", new Error("timeout"), /ไม่แน่ใจ/, "uncertain"],
+  ["unknown", new Error("timeout"), /Not sure whether/, "uncertain"],
 ] as const) {
   test(`rule 10: ${name} error gives one notice replying to the message and no resend`, async (t) => {
     const w = setup(t);
@@ -111,7 +111,7 @@ test("rule 10: a Telegram download error is a definite failure", async (t) => {
   w.tg.say(topic, { file });
   await w.clock.advance(60_000);
   assert.equal(w.line.of("sendMedia").length, 0);
-  assert.match(w.tg.texts(topic).at(-1)!, /ไม่ได้ส่ง/);
+  assert.match(w.tg.texts(topic).at(-1)!, /Not sent/);
   assert.equal(w.store.counts().uncertain, 0);
 });
 
@@ -126,7 +126,7 @@ test("rule 10: after a restart 'sending' is uncertain and 'queued' is sent", asy
   w.line.hooks.sendText = undefined;
   await w.start();
   assert.deepEqual(w.line.of("sendText").map((a) => a[1]), ["in flight", "waiting"]);
-  const notice = w.tg.sent.find((s) => s.text!.includes("ไม่แน่ใจ"))!;
+  const notice = w.tg.sent.find((s) => s.text!.includes("Not sure whether"))!;
   assert.equal(notice.replyTo, first.messageId);
   assert.equal(w.store.counts().uncertain, 1);
 });
@@ -140,7 +140,7 @@ test("rule 10: a notice that fails is retried, even across a restart", async (t)
   await w.clock.advance(1000);
   await w.stop();
   await w.start();
-  assert.equal(w.tg.sent.filter((s) => s.text!.includes("ไม่แน่ใจ")).length, 1);
+  assert.equal(w.tg.sent.filter((s) => s.text!.includes("Not sure whether")).length, 1);
 });
 
 for (const order of ["echo before the send resolves", "echo after the send resolves"]) {
@@ -160,7 +160,7 @@ for (const order of ["echo before the send resolves", "echo after the send resol
     await flush();
     if (order.includes("after")) echo();
     await flush();
-    assert.deepEqual(w.tg.texts(topic).slice(1), ["คุณ (จาก LINE): from phone"]);
+    assert.deepEqual(w.tg.texts(topic).slice(1), ["You (from LINE): from phone"]);
     assert.equal(w.store.counts().pending, 0);
     assert.equal(w.store.tgIdForLine("u1", "E1"), message.messageId);
   });
@@ -177,5 +177,5 @@ test("rule 11: after an uncertain outcome the own message is shown", async (t) =
   await flush();
   gate.reject(new Error("timeout"));
   await flush();
-  assert.ok(w.tg.texts(topic).includes("คุณ (จาก LINE): maybe"));
+  assert.ok(w.tg.texts(topic).includes("You (from LINE): maybe"));
 });

@@ -1,6 +1,6 @@
 import { Commands, parseCommand } from "./commands.ts";
 import {
-  describe, LINE_MEDIA_MAX, prefix, splitText, TG_CAPTION_MAX, TG_DOWNLOAD_MAX, TG_TEXT_MAX,
+  describe, LINE_MEDIA_MAX, oneLine, prefix, splitText, TG_CAPTION_MAX, TG_DOWNLOAD_MAX, TG_TEXT_MAX,
   topicName, truncate,
 } from "./format.ts";
 import { Health, systemClock } from "./health.ts";
@@ -113,6 +113,8 @@ export class Bridge {
   #tasks = new Set<Promise<void>>();
   /** Rows being sent as one message, per chat. */
   #batch = new Map<string, InboxRow[]>();
+  /** /new requests waiting for the chat's inbound lane. */
+  #opening = new Map<string, { num: number; replyTo: number }>();
   #lineReady = false;
   #topicsBlocked = false;
   /** Start attempts run one after another through this chain, which never rejects. */
@@ -144,6 +146,11 @@ export class Bridge {
         return this.#startLine();
       },
       deleteLoginMessages: () => this.#deleteLoginMessages(),
+      logout: () => this.#logout(),
+      open: ({ mid, num }, replyTo) => {
+        this.#opening.set(mid, { num, replyTo });
+        this.#kickInbound(mid);
+      },
     });
   }
 
@@ -194,6 +201,10 @@ export class Bridge {
     });
     await Promise.race([Promise.allSettled([lanes, lineStopped, this.#lineStarts, ...this.#tasks]), timeout]);
     this.#clock.clearTimeout(timer);
+    for (const { num, replyTo } of this.#opening.values()) {
+      this.#store.addNotice(null, `Not opened: the app stopped first. Send /new ${num} again`, replyTo);
+    }
+    this.#opening.clear();
     this.#store.close();
   }
 
@@ -208,6 +219,22 @@ export class Bridge {
   #startLine(): Promise<void> {
     this.#clock.clearTimeout(this.#lineRetry);
     return this.#queueStart(++this.#lineRequest, 0);
+  }
+
+  /** True when logged out. Otherwise LINE is started again, as it was. */
+  async #logout(): Promise<boolean> {
+    // a start or retry that is pending must not bring the session back
+    this.#clock.clearTimeout(this.#lineRetry);
+    this.#lineRequest++;
+    try {
+      await this.#line.logout();
+    } catch (error) {
+      this.#log("logout_failed", { error: errorName(error) });
+      void this.#startLine();
+      return false;
+    }
+    this.#health.loggedOut();
+    return true;
   }
 
   #queueStart(request: number, failures: number): Promise<void> {
@@ -233,7 +260,7 @@ export class Bridge {
 
   async #checkMembers(): Promise<void> {
     if ((await this.#tg.memberCount()) > 2) {
-      this.#notify(null, "⚠️ กลุ่มนี้มีสมาชิกอื่นนอกจากคุณและบอต ข้อความ LINE จะถูกเห็นโดยคนอื่น");
+      this.#notify(null, "⚠️ This group has members besides you and the bot. They can see your LINE messages");
     }
   }
 
@@ -298,6 +325,7 @@ export class Bridge {
   }
 
   async #inbound(mid: string): Promise<boolean> {
+    if (this.#opening.has(mid)) return this.#open(mid);
     const rows = this.#store.pendingInbox(mid, 100);
     const row = rows[0];
     if (!row) return false;
@@ -325,13 +353,51 @@ export class Bridge {
       this.#store.transaction(() => {
         // A merged batch shares one fate; only rows that went into it were affected.
         for (const failed of this.#batch.get(mid) ?? [row]) this.#store.finishInbox(failed.seq, "failed");
-        this.#store.addNotice(topicId, "⚠️ ส่งข้อความจาก LINE มาที่นี่ไม่สำเร็จ เปิดดูใน LINE");
+        this.#store.addNotice(topicId, "⚠️ Could not forward a message from LINE. Open it in LINE");
       });
       this.#kickNotices(topicId);
     } finally {
       this.#batch.delete(mid);
     }
     return true;
+  }
+
+  /**
+   * A /new request, run by the chat's inbound lane so that only that lane creates topics.
+   * It changes nothing in LINE. A LINE problem ends it; a passing Telegram one is retried.
+   */
+  async #open(mid: string): Promise<boolean> {
+    const { replyTo } = this.#opening.get(mid)!;
+    const answer = (text: string) => {
+      this.#opening.delete(mid);
+      this.#notify(null, text, replyTo);
+      return true;
+    };
+    let chat: ChatRow;
+    try {
+      chat = await this.#chatInfo(mid);
+    } catch (error) {
+      if (this.#lanes.stopped) return false; // cut short by us: answered by stop()
+      this.#log("open_failed", { error: errorName(error) });
+      return answer(error instanceof LineSessionError
+        ? "Not opened: LINE session lost. Use /login, then try again"
+        : "Not opened: could not reach LINE. Try again later");
+    }
+    const name = oneLine(chat.name);
+    try {
+      await this.#sendToTopic(chat, (topicId) => this.#tg.sendText(topicId, `Type here to send to ${name}`));
+    } catch (error) {
+      if (error instanceof TopicSetupError) {
+        return answer("Not opened: could not create a topic. Check the group's Topics setting and the bot's Manage Topics right");
+      }
+      if (error instanceof TelegramPermanentError) return answer("Not opened: Telegram refused the message");
+      throw error;
+    }
+    // Without this the answers would never arrive.
+    const { override } = this.#store.chat(mid)!;
+    const turnOn = override === "off" || (override === null && Boolean(chat.muted || chat.official));
+    if (turnOn) this.#store.setOverride(mid, "on");
+    return answer(`Opened ${name}. Type in its topic to send${turnOn ? ". Forwarding was turned on for this chat" : ""}`);
   }
 
   async #chatInfo(mid: string): Promise<ChatRow> {
@@ -345,7 +411,8 @@ export class Bridge {
         if (!(error instanceof LineRejectedError)) throw error;
         // Better an unnamed chat than lost messages. Not saved, so the next message asks again.
         const kind = mid.startsWith("c") ? "group" : mid.startsWith("r") ? "room" : "user";
-        return { ...this.#store.ensureChat(mid), kind, name: `LINE ${mid.slice(-4)}` };
+        const stored = this.#store.ensureChat(mid);
+        return { ...stored, kind, name: stored.name || `LINE ${mid.slice(-4)}` };
       }
       this.#log("chat_info_stale", { chat: maskId(mid), error: errorName(error) });
     }
@@ -393,7 +460,7 @@ export class Bridge {
 
     if (content.type === "media" || content.type === "sticker") {
       let text: string | undefined;
-      const tooBig = "[ไฟล์ใหญ่เกิน 50 MB เปิดดูใน LINE]";
+      const tooBig = "[File over 50 MB. Open it in LINE]";
       if (content.type === "media" && (content.size ?? 0) > LINE_MEDIA_MAX) text = who + tooBig;
       const file = text === undefined ? await this.#line.download(event) : undefined;
       if (file && file.bytes.length > LINE_MEDIA_MAX) text = who + tooBig;
@@ -445,7 +512,7 @@ export class Bridge {
     const topicId = this.#store.chat(row.chatMid)?.topicId;
     if (tgId !== undefined && topicId != null) {
       try {
-        await this.#tg.sendText(topicId, "🚫 ข้อความนี้ถูกยกเลิกการส่งใน LINE", { replyTo: tgId });
+        await this.#tg.sendText(topicId, "🚫 This message was unsent in LINE", { replyTo: tgId });
       } catch (error) {
         if (!(error instanceof TelegramTopicGoneError)) throw error;
         this.#store.dropTopic(row.chatMid, topicId); // the original is gone with it
@@ -463,10 +530,10 @@ export class Bridge {
 
     const { topicId, messageId } = message;
     if (topicId === null) {
-      return this.#notify(null, "พิมพ์ในหัวข้อของแชตเพื่อส่งไป LINE (คำสั่ง: /status /chats /login)", messageId);
+      return this.#notify(null, "To send to LINE, type in a chat topic (commands: /status /chats /new /login)", messageId);
     }
     const chat = this.#store.chatByTopic(topicId);
-    if (!chat) return this.#notify(topicId, "หัวข้อนี้ไม่ได้ผูกกับแชต LINE ข้อความไม่ถูกส่ง", messageId);
+    if (!chat) return this.#notify(topicId, "This topic is not linked to a LINE chat. Message not sent", messageId);
 
     const parts: OutboxPart[] = [];
     if (message.stickerEmoji) {
@@ -482,7 +549,7 @@ export class Bridge {
       const text = message.text ?? message.caption;
       if (text) parts.push({ kind: "text", text });
     }
-    if (!parts[0]) return this.#notify(topicId, "ยังไม่รองรับข้อความชนิดนี้ ไม่ได้ส่งไป LINE", messageId);
+    if (!parts[0]) return this.#notify(topicId, "This message type is not supported yet. Not sent to LINE", messageId);
     parts[0].replyTgId = message.replyToMessageId;
     this.#store.addOutbox(message.updateId, chat.mid, topicId, messageId, parts);
     this.#kickOutbound(chat.mid);
@@ -498,14 +565,14 @@ export class Bridge {
 
     let bytes: Uint8Array | undefined;
     if (row.kind === "media") {
-      const tooBig = "❌ ไม่ได้ส่ง: ไฟล์ใหญ่เกิน 20 MB";
+      const tooBig = "❌ Not sent: the file is over 20 MB";
       if ((row.size ?? 0) > TG_DOWNLOAD_MAX) return this.#settle(row, "failed", tooBig);
       try {
         bytes = await this.#tg.downloadFile(row.fileId!);
       } catch (error) {
         if (this.#lanes.stopped) return false; // cut short by us, so still "queued"
         this.#log("download_failed", { chat: maskId(mid), error: errorName(error) });
-        return this.#settle(row, "failed", "❌ ไม่ได้ส่ง: ดาวน์โหลดไฟล์จาก Telegram ไม่สำเร็จ");
+        return this.#settle(row, "failed", "❌ Not sent: could not download the file from Telegram");
       }
       if (bytes.length > TG_DOWNLOAD_MAX) return this.#settle(row, "failed", tooBig);
     }
@@ -525,10 +592,10 @@ export class Bridge {
     } catch (error) {
       this.#log("send_failed", { chat: maskId(mid), error: errorName(error) });
       if (error instanceof LineRejectedError) {
-        return this.#settle(row, "failed", "❌ ไม่ได้ส่ง: LINE ปฏิเสธข้อความนี้");
+        return this.#settle(row, "failed", "❌ Not sent: LINE refused this message");
       }
       if (error instanceof LineSessionError) {
-        return this.#settle(row, "failed", "❌ ไม่ได้ส่ง: เซสชัน LINE หลุด ใช้ /login แล้วส่งใหม่");
+        return this.#settle(row, "failed", "❌ Not sent: LINE session lost. Use /login, then send it again");
       }
       return this.#settle(row, "uncertain", UNCERTAIN);
     }
@@ -548,6 +615,6 @@ export class Bridge {
 }
 
 const TOPICS_BLOCKED =
-  "⚠️ สร้างหัวข้อใน Telegram ไม่ได้ ตรวจว่ากลุ่มเปิด Topics และบอตเป็นแอดมินที่มีสิทธิ์ Manage Topics " +
-  "ข้อความจาก LINE จะรอไว้และส่งให้เมื่อแก้แล้ว";
-const UNCERTAIN = "⚠️ ไม่แน่ใจว่าส่งถึง LINE แล้วหรือไม่ กรุณาเช็กใน LINE ก่อนส่งซ้ำ";
+  "⚠️ Cannot create topics. Check that Topics is on in the group and the bot is an admin with Manage Topics. " +
+  "LINE messages will wait and be forwarded once this is fixed";
+const UNCERTAIN = "⚠️ Not sure whether this reached LINE. Check LINE before sending it again";

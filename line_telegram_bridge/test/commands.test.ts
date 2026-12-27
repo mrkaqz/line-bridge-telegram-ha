@@ -26,7 +26,7 @@ test("rule 12: /off /on /status in their places, never forwarded", async (t) => 
   w.tg.say(null, "/on");
   w.tg.say(topic, "/whatever");
   await flush();
-  assert.ok(w.tg.texts(null).some((s) => s.includes("เชื่อมต่อแล้ว")));
+  assert.ok(w.tg.texts(null).some((s) => s.includes("LINE: connected")));
   assert.equal(w.line.of("sendText").length, 0);
 });
 
@@ -67,7 +67,7 @@ for (const succeeds of [true, false]) {
     await flush();
     assert.deepEqual(w.tg.deleted.sort(), posted.sort());
     assert.equal(w.line.startedWith.length, succeeds ? 2 : 1);
-    assert.match(w.tg.texts(null).at(-1)!, succeeds ? /สำเร็จ$/ : /ไม่สำเร็จ/);
+    assert.match(w.tg.texts(null).at(-1)!, succeeds ? /^LINE login succeeded$/ : /^LINE login failed/);
     w.tg.say(null, "/login");
     await flush();
     assert.equal(w.line.of("login").length, 2);
@@ -127,14 +127,14 @@ for (const [label, flags] of [
     assert.ok(n > 0);
     w.tg.say(null, `/on ${n}`);
     await flush();
-    assert.match(w.tg.texts(null).at(-1)!, /Quiet.*เปิด/);
+    assert.match(w.tg.texts(null).at(-1)!, /Quiet: forwarding on/);
     assert.equal(w.tg.topics.length, 0, "no topic until a message arrives");
     w.line.emit("q", "after");
     await flush();
     assert.deepEqual(w.tg.texts(w.tg.topics[0]!.id), ["after"]);
     w.tg.say(null, `/off@bot ${n}`);
     await flush();
-    assert.match(w.tg.texts(null).at(-1)!, /Quiet.*ปิด/);
+    assert.match(w.tg.texts(null).at(-1)!, /Quiet: forwarding off/);
     assert.equal(w.store.chat("q")!.override, "off");
   });
 }
@@ -145,7 +145,7 @@ test("/on in General with a missing, malformed or unknown number gives a usage h
   for (const text of ["/on", "/on abc", "/on 0", "/on -1", "/on 1.5", "/on 1 2", "/off 999"]) {
     w.tg.say(null, text);
     await flush();
-    assert.match(w.tg.texts(null).at(-1)!, /\/chats.*\/on <เลข>/s, text);
+    assert.match(w.tg.texts(null).at(-1)!, /\/chats.*\/on <number>/s, text);
   }
   assert.equal(w.store.chat("u1")!.override, null);
 });

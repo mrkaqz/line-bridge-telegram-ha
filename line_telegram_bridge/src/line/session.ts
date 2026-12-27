@@ -17,7 +17,7 @@ export class SessionStore {
     closeSync(openSync(path, "a", 0o600));
     chmodSync(path, 0o600);
     this.#db = new DatabaseSync(path);
-    this.#db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;
+    this.#db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000; PRAGMA secure_delete=ON;
       CREATE TABLE IF NOT EXISTS kv (slot TEXT, key TEXT, value BLOB, PRIMARY KEY (slot, key))`);
   }
 
@@ -62,6 +62,11 @@ export class SessionStore {
       this.#db.exec("ROLLBACK");
       throw error;
     }
+  }
+
+  /** A logout: everything goes, in both slots, except which account this bridge belongs to. */
+  forget(): void {
+    this.#db.exec("DELETE FROM kv WHERE NOT (slot = 'active' AND key = 'mid'); PRAGMA wal_checkpoint(TRUNCATE)");
   }
 
   /** The library's view of one slot. Writes from a client that is no longer alive are dropped. */

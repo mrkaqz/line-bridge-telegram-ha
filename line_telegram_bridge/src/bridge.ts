@@ -503,6 +503,7 @@ export class Bridge {
       try {
         bytes = await this.#tg.downloadFile(row.fileId!);
       } catch (error) {
+        if (this.#lanes.stopped) return false; // cut short by us, so still "queued"
         this.#log("download_failed", { chat: maskId(mid), error: errorName(error) });
         return this.#settle(row, "failed", "❌ ไม่ได้ส่ง: ดาวน์โหลดไฟล์จาก Telegram ไม่สำเร็จ");
       }

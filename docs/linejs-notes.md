@@ -29,4 +29,7 @@ Read from library source, **not yet observed against LINE**. The go/no-go run co
 | คืนค่า cursor ตอนเริ่มใหม่ | รับ op ใหม่ต่อได้ แต่ยังไม่ได้ทดสอบข้อความที่ค้างตอนปิด |
 | 1:1 Letter Sealing เปิด รับและส่ง | ผ่าน ถอดรหัสได้ทั้งสองทาง |
 | echo ของข้อความที่ส่งเอง | id ตรงกับผลของ `sendMessage` มาหลังส่งเสร็จ 15 ms (วัดครั้งเดียว ลำดับอาจสลับได้) |
-| กลุ่ม, reply, รูป/ไฟล์, mute, ข้อความค้าง 10 นาที, Letter Sealing ปิด, อุปกรณ์อื่นไม่หลุด | ยังไม่ทดสอบ |
+| กลุ่ม Letter Sealing เปิด รับและส่ง | ผ่าน ถอดรหัสได้ echo id ตรงกัน (+68 ms) |
+| เข้ากลุ่มใหม่ | ข้อความระบบมาเป็น `RECEIVE_MESSAGE` ชนิด `CHATEVENT` adapter ต้องจัดเป็น `other` ไม่ส่งไป Telegram |
+| `getNotificationSettings` | รับเฉพาะ mid ของคน ถ้ามี mid กลุ่มปนจะได้ `ILLEGAL_ARGUMENT` ทั้งคำขอ กลุ่มใช้ `Chat.notificationDisabled` |
+| reply, รูป/ไฟล์, mute, ข้อความค้าง 10 นาที, Letter Sealing ปิด, อุปกรณ์อื่นไม่หลุด | ยังไม่ทดสอบ |

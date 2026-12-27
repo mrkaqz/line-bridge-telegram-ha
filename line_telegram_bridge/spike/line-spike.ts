@@ -327,8 +327,10 @@ async function run() {
     const all = [...groups.map((g) => g.mid), ...contacts.keys()];
     const notify = new Map<string, boolean>();
     try {
-      for (let i = 0; i < all.length; i += 100) {
-        const res = await base.talk.getNotificationSettings({ request: { chatMids: all.slice(i, i + 100), syncReason: "INTERNAL" } });
+      // Group mids are refused here (ILLEGAL_ARGUMENT); groups have Chat.notificationDisabled.
+      const users = all.filter((mid) => mid.startsWith("u"));
+      for (let i = 0; i < users.length; i += 100) {
+        const res = await base.talk.getNotificationSettings({ request: { chatMids: users.slice(i, i + 100), syncReason: "INTERNAL" } });
         for (const [mid, entry] of Object.entries(res.notificationSettingEntries ?? {})) notify.set(mid, Boolean(entry.notificationSetting?.mute));
       }
     } catch (e) {

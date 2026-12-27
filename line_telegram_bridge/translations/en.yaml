@@ -1,0 +1,10 @@
+configuration:
+  telegram_bot_token:
+    name: Telegram bot token
+    description: The token from @BotFather. Keep it secret.
+  owner_id:
+    name: Owner ID
+    description: Your Telegram user ID. Leave empty on the first start, then send /id in the group.
+  chat_id:
+    name: Group chat ID
+    description: ID of the group with Topics (a negative number). Leave empty on the first start, then send /id in the group.

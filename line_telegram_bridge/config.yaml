@@ -1,0 +1,28 @@
+name: LINE Telegram Bridge
+version: "0.1.0"
+slug: line_telegram_bridge
+description: บริดจ์ LINE บัญชีส่วนตัวไปยังกลุ่ม Telegram (ไคลเอนต์ไม่เป็นทางการ)
+url: https://github.com/mrkaqz/line-bridge-telegram-ha
+arch:
+  - aarch64
+  - amd64
+startup: application
+boot: auto
+# The image has no init system: node is PID 1 and receives SIGTERM itself.
+init: false
+# main.ts forces its own exit after 24 seconds.
+timeout: 30
+# A backup holds no LINE session and no queue or cursor: restoring starts afresh (/login again).
+backup_exclude:
+  - "line-session.db*"
+  - "bridge.db*"
+options:
+  telegram_bot_token: null
+  owner_id: ""
+  chat_id: ""
+# owner_id and chat_id are text: empty means "not known yet" (setup mode), and a chat_id such as
+# -1001234567890 is kept exactly as typed. src/config.ts checks that they are numbers.
+schema:
+  telegram_bot_token: password
+  owner_id: str?
+  chat_id: str?

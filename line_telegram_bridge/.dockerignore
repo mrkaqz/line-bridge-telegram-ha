@@ -1,0 +1,6 @@
+# Allow list: whatever is not named here never reaches the image.
+*
+!package.json
+!package-lock.json
+!src/*.ts
+!src/line/*.ts

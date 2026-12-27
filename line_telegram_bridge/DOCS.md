@@ -1,169 +1,169 @@
-# คู่มือ LINE Telegram Bridge
+# LINE Telegram Bridge guide
 
-## 1. ความเสี่ยง อ่านก่อนใช้
+## 1. Risks: read this first
 
-- add-on นี้เชื่อมต่อ LINE ด้วย**ไคลเอนต์ที่ไม่เป็นทางการ** LINE อาจจำกัดหรือระงับบัญชีได้ **ให้เริ่มด้วยบัญชีสำรอง**
-- ข้อความจาก LINE ที่ส่งต่อจะไปอยู่บนเซิร์ฟเวอร์ของ Telegram และในกลุ่มของคุณ การเข้ารหัสแบบต้นทางถึงปลายทางของ LINE จึงไม่ครอบคลุมสำเนานั้น
-- เซสชัน LINE (โทเคนและกุญแจเข้ารหัส) เก็บอยู่ในเครื่อง Home Assistant ใครที่เข้าถึงเครื่องหรือข้อมูลของ add-on ได้ก็เข้าถึงบัญชีได้
+- This add-on connects to LINE with an **unofficial client**. LINE may restrict or suspend the account. **Start with a spare account.**
+- Forwarded LINE messages are stored on Telegram's servers and in your group. LINE's end-to-end encryption does not cover that copy.
+- The LINE session (token and encryption keys) is stored on your Home Assistant device. Anyone who can access the device or the add-on's data can access the account.
 
-## 2. สร้างบอต Telegram
+## 2. Create a Telegram bot
 
-1. ใน Telegram เปิดแชตกับ **@BotFather** (ตัวที่มีเครื่องหมายยืนยัน)
-2. ส่ง `/newbot` แล้วตั้งชื่อ และตั้ง username ที่ลงท้ายด้วย `bot`
-3. คัดลอก **token** เก็บไว้ **ห้ามส่งให้ใครหรือโพสต์ที่ไหน** ถ้าหลุด ให้สั่ง `/revoke` กับ @BotFather แล้วนำ token ใหม่มาใส่
+1. In Telegram, open a chat with **@BotFather** (the one with the verified badge).
+2. Send `/newbot`, then choose a name and a username that ends in `bot`.
+3. Copy the **token** and keep it safe. **Never send it to anyone or post it anywhere.** If it leaks, send `/revoke` to @BotFather and use the new token.
 
-## 3. สร้างกลุ่ม
+## 3. Create the group
 
-1. สร้างกลุ่มใหม่แบบ private ที่มีแค่คุณกับบอต **อย่าเชิญคนอื่น** เพราะทุกคนในกลุ่มจะอ่านแชต LINE ของคุณได้
-2. เปิด **Topics** ในการตั้งค่ากลุ่ม (ต้องเปิดก่อนทำขั้นตอน `/id` เพราะการเปิดอาจทำให้ ID ของกลุ่มเปลี่ยน)
-3. ตั้งบอตเป็น **แอดมิน** และเปิดสิทธิ์ **Manage Topics** เพียงอย่างเดียว ปิดสิทธิ์อื่นได้
-   - ไม่ต้องให้สิทธิ์ Pin messages (ไม่ได้ปักหมุดข้อความ)
-   - ไม่ต้องให้สิทธิ์ Delete messages (บอตลบเฉพาะข้อความ QR/PIN ของตัวเอง ซึ่ง Telegram ให้ลบได้ภายใน 48 ชั่วโมง)
-4. บัญชีของคุณ**ต้องไม่เปิด "Remain anonymous"** ข้อความที่โพสต์ในฐานะแอดมินนิรนามจะถูกเมินทั้งหมด
+1. Create a new private group with only you and the bot. **Do not invite anyone else**, because everyone in the group can read your LINE chats.
+2. Turn on **Topics** in the group settings. Do this before the `/id` step, because turning it on can change the group's ID.
+3. Make the bot an **admin** with only the **Manage Topics** right. You can turn the other rights off.
+   - It does not need Pin messages (it never pins anything).
+   - It does not need Delete messages (it only deletes its own QR and PIN messages, which Telegram allows for 48 hours).
+4. Your own account **must not have "Remain anonymous" turned on**. Messages posted as an anonymous admin are all ignored.
 
-## 4. ติดตั้ง add-on
+## 4. Install the add-on
 
-1. ใน Home Assistant ไปที่ **Settings > Apps** (รุ่นเก่า: **Add-ons**) กดติดตั้ง app ใหม่ แล้วเปิดเมนู **Repositories**
-2. เพิ่ม `https://github.com/mrkaqz/line-bridge-telegram-ha`
-3. เลือก **LINE Telegram Bridge** แล้วกด Install เครื่องจะดาวน์โหลด image สำเร็จจาก GitHub
+1. In Home Assistant, go to **Settings > Apps** (older versions: **Add-ons**), choose to install a new app, then open the **Repositories** menu.
+2. Add `https://github.com/mrkaqz/line-bridge-telegram-ha`.
+3. Choose **LINE Telegram Bridge** and press Install. Your device downloads a prebuilt image from GitHub.
 
-## 5. ตั้งค่าครั้งแรก
+## 5. First-time setup
 
-1. แท็บ **Configuration**: ใส่เฉพาะ **โทเคนของบอต** เว้น Owner ID และ Chat ID ว่างไว้ แล้วกด Save
-2. กด **Start** ตอนนี้ add-on อยู่ในโหมดตั้งค่า (log แสดง `setup_mode`) และยังไม่เชื่อมต่อ LINE
-3. ในกลุ่ม พิมพ์ `/id` บอตจะตอบ `owner_id` และ `chat_id`
-4. นำสองค่าไปใส่ในหน้า Configuration (`chat_id` มีเครื่องหมายลบนำหน้า ต้องใส่ด้วย) กด Save
-5. กด **Restart**
+1. On the **Configuration** tab, enter only the **bot token**. Leave Owner ID and Chat ID empty, then press Save.
+2. Press **Start**. The add-on is now in setup mode (the log shows `setup_mode`) and does not connect to LINE yet.
+3. In the group, send `/id`. The bot replies with your `owner_id` and `chat_id`.
+4. Enter both values on the Configuration tab (`chat_id` starts with a minus sign, which you must include) and press Save.
+5. Press **Restart**.
 
-## 6. เข้าสู่ระบบ LINE
+## 6. Log in to LINE
 
-1. เปิดกลุ่มบน**คอมพิวเตอร์หรือจออีกเครื่อง** เพราะ QR จะแสดงใน Telegram และต้องใช้กล้องของมือถือที่มี LINE สแกน
-2. พิมพ์ `/login` ในหัวข้อ **General**
-3. บอตส่งรูป QR ให้ เปิด LINE บนมือถือ (บัญชีสำรอง) แล้วใช้ตัวสแกน QR สแกน
-4. ถ้าบอตส่ง **รหัส PIN** ให้กรอกรหัสนั้นใน LINE บนมือถือ
-5. รอข้อความ `LINE login succeeded` ข้อความ QR และ PIN จะถูกลบเอง (ทั้งกรณีสำเร็จและไม่สำเร็จ)
+1. Open the group on a **computer or another screen**. The QR code appears in Telegram, and you need the camera of the phone that has LINE to scan it.
+2. Send `/login` in the **General** topic.
+3. The bot sends a QR image. Open LINE on your phone (the spare account) and scan it with LINE's QR scanner.
+4. If the bot sends a **PIN**, enter it in LINE on your phone.
+5. Wait for `LINE login succeeded`. The QR and PIN messages are deleted automatically, whether or not the login succeeds.
 
-ต้องทำให้เสร็จภายใน 5 นาที ถ้าไม่สำเร็จให้สั่ง `/login` ใหม่ **อย่าส่งต่อรูป QR หรือ PIN ให้ใคร** add-on ไม่เข้าสู่ระบบเอง ต้องสั่ง `/login` ทุกครั้ง
+You have 5 minutes to finish. If it fails, send `/login` again. **Never forward the QR image or PIN to anyone.** The add-on never logs in by itself. A new login always needs `/login`.
 
-add-on นี้ผูกกับบัญชี LINE บัญชีแรกที่เข้าสู่ระบบ ถ้าสแกนด้วยบัญชีอื่นภายหลังจะถูกปฏิเสธ หากต้องการเปลี่ยนบัญชี ต้องถอนการติดตั้ง (ลบข้อมูลด้วย) แล้วติดตั้งใหม่ (`/logout` อย่างเดียวเปลี่ยนบัญชีไม่ได้)
+The add-on is tied to the first LINE account that logs in, and later scans with another account are rejected. To change accounts, uninstall the add-on (including its data) and install it again. `/logout` alone does not let you change accounts.
 
-## 7. การใช้งานประจำวัน
+## 7. Daily use
 
-- เมื่อมีข้อความ LINE เข้า บอตจะสร้างหัวข้อชื่อตามแชตนั้น (คนหรือกลุ่ม) แล้วส่งข้อความเข้าหัวข้อ
-- **ตอบกลับ:** พิมพ์ในหัวข้อนั้น ข้อความจะถูกส่งไป LINE ถ้าใช้ Reply กับข้อความใน Telegram ข้อความตัวอักษรจะเป็นการตอบกลับใน LINE ด้วย (รูปและไฟล์ไม่ติดการตอบกลับ)
-- พิมพ์ใน General จะไม่ถูกส่งไป LINE
-- ข้อความที่คุณส่งจากแอป LINE เองจะขึ้นว่า `You (from LINE): ...`
-- ในกลุ่ม LINE จะมีชื่อผู้ส่งนำหน้าข้อความ
-- ข้อความตัวอักษรที่เข้ามาติดกันอาจถูกรวมเป็นข้อความเดียว
-- เมื่อมีคนยกเลิกการส่งใน LINE จะมีข้อความแจ้งตอบกลับข้อความนั้น (ข้อความเดิมยังอยู่ใน Telegram)
-- add-on **ไม่ทำเครื่องหมายว่าอ่านแล้ว**ใน LINE จนกว่าคุณจะสั่ง `/read`
-- ถ้าลบหัวข้อ บอตจะสร้างใหม่เมื่อมีข้อความเข้าครั้งต่อไป
+- When a LINE message arrives, the bot creates a topic named after that chat (person or group) and posts the message there.
+- **To answer,** type in that topic and your message is sent to LINE. If you use Reply on a message in Telegram, your text is also a reply in LINE (images and files are sent without the reply link).
+- Anything you type in General is not sent to LINE.
+- Messages you send from the LINE app itself appear as `You (from LINE): ...`.
+- In LINE groups, the sender's name comes before each message.
+- Text messages that arrive close together may be combined into one.
+- When someone unsends a message in LINE, the bot replies to that message with a note. The original stays in Telegram.
+- The add-on **does not mark messages as read** in LINE until you send `/read`.
+- If you delete a topic, the bot creates a new one when the next message arrives.
 
-โดยปกติส่งต่อทุกแชต **ยกเว้นแชตที่ปิดเสียงใน LINE และบัญชีทางการ (official)** ใช้ `/on` เพื่อเปิด หรือ `/off` เพื่อปิดเป็นรายแชต การเปลี่ยนปิดเสียงใน LINE อาจใช้เวลาราว 10 นาทีจึงมีผล `/off` หยุดเฉพาะขาเข้า คุณยังพิมพ์ในหัวข้อเพื่อส่งไป LINE ได้
+By default every chat is forwarded **except chats muted in LINE and official accounts**. Use `/on` or `/off` to change this for each chat. Muting or unmuting a chat in LINE can take about 10 minutes to take effect. `/off` only stops incoming messages; you can still type in the topic to send to LINE.
 
-### เริ่มแชตกับคนหรือกลุ่มที่ยังไม่ได้ส่งข้อความมา
+### Start a chat with someone who has not written yet
 
-1. ใน General พิมพ์ `/new ส่วนหนึ่งของชื่อ` บอตจะตอบรายชื่อที่ตรงกันพร้อมเลข (แสดงสูงสุด 10 รายการ ถ้ามีมากกว่านั้นให้พิมพ์ชื่อให้ยาวขึ้น)
-2. พิมพ์ `/new <เลข>` บอตจะสร้างหัวข้อของแชตนั้น แล้วคุณพิมพ์ในหัวข้อเพื่อส่งได้เลย การเปิดหัวข้อยังไม่ส่งอะไรไป LINE ถ้าแชตนั้นไม่ได้ส่งต่ออยู่ (ปิดเสียง บัญชีทางการ หรือ `/off`) การส่งต่อจะถูกเปิดให้
+1. In General, send `/new part of the name`. The bot lists the matches with their numbers. It shows up to 10, so type more of the name if there are more.
+2. Send `/new <number>`. The bot opens a topic for that chat, and you can type there to send. Opening the topic sends nothing to LINE. If the chat was not being forwarded (muted, official account or `/off`), forwarding is turned on.
 
-การค้นหาครอบคลุมเฉพาะ**เพื่อนและกลุ่มที่มีอยู่แล้ว** การเพิ่มเพื่อนใหม่ต้องทำในแอป LINE
+The search only covers **your existing friends and groups**. Add new friends in the LINE app.
 
-### ออกจากระบบ
+### Log out
 
-- **หยุดชั่วคราว:** กด Stop ที่ add-on เมื่อ Start ใหม่จะใช้เซสชันเดิม ไม่ต้องเข้าสู่ระบบใหม่
-- **ออกจากระบบ LINE:** ใน General พิมพ์ `/logout` บอตจะถามยืนยัน แล้วพิมพ์ `/logout confirm` add-on จะแจ้ง LINE ให้จบเซสชันของตัวเองและลบโทเคนกับกุญแจเข้ารหัสในเครื่อง หัวข้อ การตั้ง `/on` `/off` และคิวยังอยู่ ข้อความที่พิมพ์ในหัวข้อหลังจากนี้จะขึ้นว่าไม่ได้ส่ง สั่ง `/login` เมื่อต้องการใช้อีกครั้ง
-- ถ้าบอตตอบ `⚠️ Not logged out: ...` แปลว่ายังไม่ได้ลบอะไร ให้ลองใหม่ หรือลบอุปกรณ์นี้ในแอป LINE
-- **เปลี่ยนบัญชี:** `/logout` จำไว้ว่าผูกกับบัญชีใด บัญชีอื่นยังถูกปฏิเสธ การเปลี่ยนบัญชีต้องถอนการติดตั้ง (ลบข้อมูลด้วย) แล้วติดตั้งใหม่
+- **To pause:** press Stop on the add-on. When you start it again it uses the same session, so you do not need to log in.
+- **To log out of LINE:** send `/logout` in General. The bot asks you to confirm; send `/logout confirm`. The add-on asks LINE to end its own session, then deletes the token and encryption keys from your device. Topics, `/on` and `/off` settings and the queue are kept. Anything you type in a topic after this is reported as not sent. Send `/login` when you want to use it again.
+- If the bot replies `⚠️ Not logged out: ...`, nothing has been deleted. Try again, or remove this device in the LINE app.
+- **To change accounts:** `/logout` still remembers which account the add-on is tied to, so other accounts are still rejected. Uninstall the add-on (including its data) and install it again.
 
-## 8. คำสั่ง
+## 8. Commands
 
-ในหัวข้อ **General**
+In the **General** topic:
 
-| คำสั่ง | ผล |
+| Command | What it does |
 | --- | --- |
-| `/status` | สถานะการเชื่อมต่อ LINE และจำนวนข้อความที่รอ ไม่สำเร็จ หรือไม่แน่ใจ |
-| `/login` | เข้าสู่ระบบ LINE ด้วย QR |
-| `/logout` | ถามยืนยันก่อนออกจากระบบ LINE |
-| `/logout confirm` | ออกจากระบบ LINE และลบเซสชันในเครื่อง |
-| `/chats` | รายการแชตพร้อมเลขและสถานะ |
-| `/new <ชื่อ>` | ค้นหาเพื่อนหรือกลุ่มตามชื่อ |
-| `/new <เลข>` | เปิดหัวข้อของแชตเลขนั้น |
-| `/on <เลข>` | เปิดการส่งต่อแชตเลขนั้น |
-| `/off <เลข>` | ปิดการส่งต่อแชตเลขนั้น |
+| `/status` | Shows the LINE connection and how many messages are waiting, failed or uncertain |
+| `/login` | Logs in to LINE with a QR code |
+| `/logout` | Asks you to confirm before logging out of LINE |
+| `/logout confirm` | Logs out of LINE and deletes the session on this device |
+| `/chats` | Lists chats with their numbers and status |
+| `/new <name>` | Finds friends or groups by name |
+| `/new <number>` | Opens the topic for that chat |
+| `/on <number>` | Turns forwarding on for that chat |
+| `/off <number>` | Turns forwarding off for that chat |
 
-ใน**หัวข้อของแชต**
+In a **chat topic**:
 
-| คำสั่ง | ผล |
+| Command | What it does |
 | --- | --- |
-| `/on` | เปิดการส่งต่อแชตนี้ |
-| `/off` | ปิดการส่งต่อแชตนี้ |
-| `/read` | ทำเครื่องหมายว่าอ่านข้อความล่าสุดใน LINE |
+| `/on` | Turns forwarding on for this chat |
+| `/off` | Turns forwarding off for this chat |
+| `/read` | Marks the latest message as read in LINE |
 
-`/id` ใช้ได้เฉพาะโหมดตั้งค่า (ก่อนใส่ Owner ID และ Chat ID)
+`/id` only works in setup mode (before Owner ID and Chat ID are set).
 
-## 9. สิ่งที่ส่งต่อและไม่ส่งต่อ
+## 9. What is and is not forwarded
 
-**LINE ไป Telegram**
+**LINE to Telegram**
 
-- ส่งต่อ: ข้อความ รูป วิดีโอ เสียง ไฟล์ สติกเกอร์ (เป็นรูป) ตำแหน่ง (เป็นลิงก์แผนที่)
-- ชนิดอื่น เช่น รายชื่อติดต่อ จะขึ้นข้อความว่ายังไม่รองรับ ให้เปิดดูใน LINE
-- ข้อความที่ถอดรหัสไม่ได้จะขึ้นข้อความแจ้ง ให้เปิดดูใน LINE
-- ไม่ส่ง: การเข้าออกกลุ่มและเหตุการณ์ของแชต, ข้อความก่อนติดตั้งครั้งแรก
+- Forwarded: text, images, videos, audio, files, stickers (as images) and locations (as a map link).
+- Other types, such as contacts, show a note that they are not supported. Open them in LINE.
+- Messages that cannot be decrypted show a note. Open them in LINE.
+- Not forwarded: people joining or leaving groups, other chat events, and messages from before the first install.
 
-**Telegram ไป LINE**
+**Telegram to LINE**
 
-- ส่งได้: ข้อความ รูป ไฟล์ สติกเกอร์ (ส่งเป็นอีโมจิ)
-- วิดีโอ เสียง ข้อความเสียง และ GIF ส่งไปเป็น**ไฟล์**
-- รูปที่มีคำบรรยาย จะส่งเป็นรูปแล้วตามด้วยข้อความ
-- ไม่ส่ง: ตำแหน่ง รายชื่อติดต่อ โพล (บอตแจ้งว่ายังไม่รองรับ), การแก้ไข การลบ และ reaction, ข้อความจากคนอื่น จากบอต หรือจากแอดมินนิรนาม
+- Sent: text, images, files and stickers (as emoji).
+- Videos, audio, voice messages and GIFs are sent as **files**.
+- An image with a caption is sent as an image followed by a text message.
+- Not sent: locations, contacts and polls (the bot tells you they are not supported); edits, deletions and reactions; and messages from other people, bots or anonymous admins.
 
-ไม่รองรับ: โทรศัพท์ OpenChat ประวัติแชตเก่า และหลายบัญชี
+Not supported: calls, OpenChat, old chat history and multiple accounts.
 
-## 10. ข้อจำกัด
+## 10. Limits
 
-- ไฟล์จาก Telegram ไป LINE ได้ไม่เกิน **20 MB**
-- ไฟล์จาก LINE มา Telegram ได้ไม่เกิน **50 MB** (ใหญ่กว่านั้นจะแจ้งให้เปิดดูใน LINE)
-- บอตส่งเข้ากลุ่มได้ประมาณ **20 ข้อความต่อนาที** ถ้าข้อความเยอะจะมาช้าลง
-- ถ้า add-on หยุดอยู่ ข้อความที่พิมพ์ใน Telegram จะรอได้ไม่เกินประมาณ 24 ชั่วโมง ส่วนข้อความ LINE ในช่วงนั้นอาจตามมาไม่ครบ ควรเช็กใน LINE
+- Files from Telegram to LINE can be up to **20 MB**.
+- Files from LINE to Telegram can be up to **50 MB**. For larger files, the bot tells you to open them in LINE.
+- The bot can post about **20 messages per minute** in the group, so messages arrive more slowly when there are many.
+- While the add-on is stopped, messages you type in Telegram wait for up to about 24 hours. LINE messages from that time may not all arrive afterwards, so check LINE.
 
-## 11. แก้ปัญหา
+## 11. Troubleshooting
 
-ดู log ได้ที่แท็บ **Log** ของ add-on (log ไม่มีเนื้อหาข้อความ)
+See the add-on's **Log** tab. The log never contains message content.
 
-| อาการ | สาเหตุและวิธีแก้ |
+| Symptom | Cause and fix |
 | --- | --- |
-| Start ไม่ได้ แจ้งว่าขาด `telegram_bot_token` | ใส่โทเคนแล้ว Save |
-| log: `telegram_bot_token is not valid` | คัดลอกโทเคนใหม่จาก @BotFather |
-| log: `owner_id must be a numeric ID` หรือ `chat_id ...` | ใส่เฉพาะตัวเลขที่ได้จาก `/id` |
-| log: `tg_poll_failed error=401` | โทเคนผิดหรือถูก revoke แล้ว |
-| log: `tg_poll_conflict` | มีโปรแกรมอื่นใช้บอตตัวนี้อยู่ ให้ใช้บอตแยกสำหรับ add-on นี้ |
-| `/id` ไม่ตอบ | ตรวจว่าบอตเป็นแอดมิน คุณไม่ได้โพสต์แบบนิรนาม และ add-on อยู่ในโหมดตั้งค่า |
-| คำสั่งไม่ตอบเลย | Owner ID หรือ Chat ID ผิด (ข้อความจากคนหรือกลุ่มอื่นถูกเมินเงียบ ๆ) ล้างทั้งสองค่า Restart แล้วสั่ง `/id` ใหม่ |
-| บอตแจ้งว่าสร้างหัวข้อไม่ได้ | เปิด Topics และให้สิทธิ์ Manage Topics ข้อความจะรอและส่งเองเมื่อแก้แล้ว |
-| `⚠️ LINE session lost. Use /login to log in again` | สั่ง `/login` ใหม่ |
-| `⚠️ LINE has been disconnected for over 5 minutes. Still trying to reconnect` | ตรวจอินเทอร์เน็ต add-on จะต่อใหม่เอง |
-| `⚠️ Not sure whether this reached LINE. ...` | **เช็กใน LINE ก่อนส่งซ้ำ** add-on ไม่ส่งซ้ำให้เอง |
-| `❌ Not sent: ...` | อ่านเหตุผลในข้อความ แก้แล้วส่งใหม่ |
+| It does not start and says `telegram_bot_token` is missing | Enter the token and press Save |
+| Log: `telegram_bot_token is not valid` | Copy the token from @BotFather again |
+| Log: `owner_id must be a numeric ID` or `chat_id ...` | Enter only the numbers you got from `/id` |
+| Log: `tg_poll_failed error=401` | The token is wrong or has been revoked |
+| Log: `tg_poll_conflict` | Another program is using this bot. Use a separate bot for this add-on |
+| No reply to `/id` | Check that the bot is an admin, that you are not posting anonymously, and that the add-on is in setup mode |
+| No reply to any command | Owner ID or Chat ID is wrong (messages from other people or groups are silently ignored). Clear both values, restart, then send `/id` again |
+| The bot says it cannot create a topic | Turn on Topics and give the bot the Manage Topics right. Messages wait and are sent once this is fixed |
+| `⚠️ LINE session lost. Use /login to log in again` | Send `/login` |
+| `⚠️ LINE has been disconnected for over 5 minutes. Still trying to reconnect` | Check your internet connection. The add-on reconnects by itself |
+| `⚠️ Not sure whether this reached LINE. ...` | **Check LINE before sending it again.** The add-on never resends it for you |
+| `❌ Not sent: ...` | Read the reason in the message, fix it, then send again |
 
-## 12. การสำรองและกู้คืน
+## 12. Backup and restore
 
-backup ของ Home Assistant เก็บ**ค่าตั้งค่า** (รวมโทเคนของบอต จึงต้องเก็บไฟล์ backup ให้ปลอดภัย) แต่**ไม่เก็บ**
+Home Assistant backups include the **configuration**, which contains the bot token, so keep backup files safe. They **do not include**:
 
-- เซสชัน LINE (`line-session.db`)
-- ข้อมูลของบริดจ์ (`bridge.db`): คิวข้อความ ตำแหน่งที่อ่านถึง การจับคู่หัวข้อ และการตั้ง `/on` `/off`
+- The LINE session (`line-session.db`)
+- The bridge's data (`bridge.db`): the message queue, the position reached in LINE, the topic for each chat, and `/on` and `/off` settings
 
-หลัง**กู้คืน** จึงเหมือนเริ่มใหม่:
+After a **restore** it is therefore like starting again:
 
-1. สั่ง `/login` อีกครั้ง
-2. ข้อความ LINE จะเข้า**หัวข้อใหม่** หัวข้อเก่าใช้ส่งไม่ได้แล้ว (ลบทิ้งได้)
-3. แชตที่เคยสั่ง `/off` หรือ `/on` ไว้ ต้องสั่งใหม่
-4. ข้อความที่ค้างคิวอยู่ตอนสำรองจะไม่ถูกส่ง ให้เช็กใน LINE
+1. Send `/login` again.
+2. LINE messages go to **new topics**. The old topics can no longer be used to send, and you can delete them.
+3. Send `/off` or `/on` again for the chats where you had set it.
+4. Messages that were queued when the backup was made are not sent. Check LINE.
 
-ที่ตั้งใจทำแบบนี้ เพื่อไม่ให้ข้อมูลเก่าทำให้ข้อความเข้าซ้ำ หรือแจ้งสถานะการส่งผิดจนส่งซ้ำ
+This is deliberate. Old data could make messages arrive twice, or report the wrong sending status and lead you to send something twice.
 
-## 13. เลิกใช้
+## 13. Stop using it
 
-1. ใน General พิมพ์ `/logout confirm` แล้วรอข้อความ `Logged out of LINE. ...`
-2. ถ้าไม่สำเร็จ หรือ add-on ใช้งานไม่ได้แล้ว: บนมือถือ เปิด LINE > การตั้งค่าบัญชี > รายการอุปกรณ์ที่เข้าสู่ระบบ แล้ว**ออกจากระบบอุปกรณ์ของ add-on นี้** (ชื่อเมนูอาจต่างกันตามเวอร์ชันของ LINE) การถอนการติดตั้งอย่างเดียวไม่ได้ออกจากระบบให้
-3. ถอนการติดตั้ง add-on และเลือกลบข้อมูลถ้ามีให้เลือก
-4. สั่ง `/revoke` กับ @BotFather หรือลบบอต และลบกลุ่มถ้าไม่ต้องการเก็บข้อความไว้
+1. In General, send `/logout confirm` and wait for `Logged out of LINE. ...`.
+2. If that fails, or the add-on no longer works: on your phone, open LINE > account settings > the list of logged-in devices, and **log out this add-on's device** (menu names vary between LINE versions). Uninstalling alone does not log out.
+3. Uninstall the add-on and choose to delete its data if you are asked.
+4. Send `/revoke` to @BotFather or delete the bot, and delete the group if you do not want to keep the messages.

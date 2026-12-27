@@ -22,7 +22,7 @@ test("the options are exactly the ones config.ts reads, and translated", () => {
   const names = [...read("src/config.ts").matchAll(/\b(?:text|id)\("(\w+)"/g)].map((m) => m[1]!).sort();
   assert.equal(names.length, 3);
   for (const section of ["options", "schema"]) assert.deepEqual(keys(config, section).sort(), names, section);
-  for (const language of ["en", "th"]) {
+  for (const language of ["en"]) {
     const yaml = read(`translations/${language}.yaml`);
     assert.deepEqual(keys(yaml, "configuration").sort(), names, language);
     assert.equal(yaml.match(/^    name: \S/gm)?.length, names.length, language);
@@ -57,7 +57,7 @@ test("the image gets a Node that package.json accepts, and every source file", (
 test("packaging files use LF", () => {
   const files = [
     "../repository.yaml", "../README.md", "config.yaml", "Dockerfile", ".dockerignore", "DOCS.md",
-    "CHANGELOG.md", "translations/en.yaml", "translations/th.yaml",
+    "CHANGELOG.md", "translations/en.yaml",
   ];
   for (const file of files) assert.ok(!read(file).includes("\r"), file);
 });

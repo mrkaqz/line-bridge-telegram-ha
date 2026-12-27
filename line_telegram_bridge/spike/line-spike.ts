@@ -94,7 +94,7 @@ function saveCursor(c: Cursor) {
 const removeQr = () => { if (existsSync(QR_PNG)) unlinkSync(QR_PNG); };
 
 async function login() {
-  if (savedToken() && !flags.has("--force")) throw new Error("มี session อยู่แล้ว ใช้ `run` ต่อได้เลย หรือ `login --force` ถ้าต้องการ login ใหม่");
+  if (savedToken() && !flags.has("--force")) throw new Error("A session already exists. Use `run`, or `login --force` to log in again");
   const storage = openStorage();
   const previousMid = await storage.get("mid");
   const base = makeBase(storage);
@@ -102,17 +102,17 @@ async function login() {
     void (async () => {
       await QRCode.toFile(QR_PNG, url, { width: 512 });
       console.log(await QRCode.toString(url, { type: "terminal", small: true }));
-      console.log(`สแกนด้วย LINE (บัญชีสำรอง) บนมือถือ หรือเปิดไฟล์ ${QR_PNG}`);
+      console.log(`Scan with LINE (spare account) on your phone, or open ${QR_PNG}`);
     })().catch((e) => log(`! QR render failed ${errText(e)}`));
   });
-  base.on("pincall", (pin) => console.log(`\n  PIN: ${pin}  (พิมพ์บนมือถือ)\n`));
+  base.on("pincall", (pin) => console.log(`\n  PIN: ${pin}  (enter it on your phone)\n`));
   process.on("SIGINT", () => { removeQr(); process.exit(130); });
   try {
     await base.loginProcess.login({ qr: true }); // one attempt only: no loop, no retry
     const mid = base.profile?.mid ?? "";
     if (previousMid && previousMid !== mid && existsSync(CURSOR)) unlinkSync(CURSOR);
     await storage.set("mid", mid);
-    if (!savedToken()) throw new Error("login สำเร็จแต่บันทึก token ไม่ได้");
+    if (!savedToken()) throw new Error("Login succeeded but the token could not be saved");
     log(`login ok mid=${mask(mid)} session=${SESSION}`);
   } finally {
     removeQr();
@@ -122,14 +122,14 @@ async function login() {
 // ---------- run ----------
 async function run() {
   const token = savedToken();
-  if (!token) throw new Error(`ไม่พบ session (${SESSION}) ให้รัน \`node spike/line-spike.ts login\` ก่อน`);
+  if (!token) throw new Error(`No session found (${SESSION}). Run \`node spike/line-spike.ts login\` first`);
   const storage = openStorage();
   const base = makeBase(storage);
   base.authToken = token;
   try {
     await base.loginProcess.ready(); // getProfile(): validates the token. Never falls back to QR.
   } catch (e) {
-    throw new Error(`${isAuthError(e) ? "session ใช้ไม่ได้แล้ว (auth failure) ต้อง `login --force`" : "ต่อ LINE ไม่สำเร็จ (อาจเป็นปัญหาเครือข่าย)"} — ${errText(e)}`);
+    throw new Error(`${isAuthError(e) ? "session no longer valid (auth failure), run `login --force`" : "could not connect to LINE (possibly a network problem)"} — ${errText(e)}`);
   }
   const myMid = base.profile?.mid ?? "";
   const client = new Client(base);
@@ -413,7 +413,7 @@ async function run() {
   setInterval(() => {
     base.talk.getProfile().catch(async (e) => {
       if (!isAuthError(e)) return log(`! health check ${errText(e)}`);
-      log(`!! session หลุด (auth failure): ${errText(e)} — ไม่ login ใหม่อัตโนมัติ`);
+      log(`!! session lost (auth failure): ${errText(e)}; not logging in again automatically`);
       await quit(1);
     });
     if (lastPing && Date.now() - lastPing > 120_000) log(`! no push ping for ${age(lastPing)}: stream may be dead`);

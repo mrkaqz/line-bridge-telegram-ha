@@ -1,71 +1,71 @@
-# LINE spike (ทิ้งได้) — go/no-go ขั้นที่ 1
+# LINE spike (throwaway): go/no-go, step 1
 
-พิสูจน์ว่า `linejs` ทำสิ่งที่ bridge ต้องใช้ได้จริง ก่อนเริ่มเขียนของจริง
-**ใช้บัญชี LINE สำรองเท่านั้น** เพราะเป็น client ไม่เป็นทางการ บัญชีอาจถูกระงับ
+Proves that `linejs` can do what the bridge needs before the real thing is written.
+**Use a spare LINE account only.** This is an unofficial client and the account may be suspended.
 
-## ต้องเตรียม
+## What you need
 
-- Node 24.11 ขึ้นไป (ต่ำกว่า 25) และ `npm ci` ใน `line_telegram_bridge/` แล้ว
-- บัญชี LINE สำรอง (login บนมือถือ และถ้าได้ บน LINE เดสก์ท็อปด้วย)
-- บัญชีคู่สนทนาหนึ่งบัญชี เป็นเพื่อนกับบัญชีสำรอง
-- กลุ่มทดสอบหนึ่งกลุ่มที่มีทั้งสองบัญชี
-- รูป `.jpg`/`.png` เล็กๆ และไฟล์ `.pdf`/`.txt` สำหรับทดสอบส่ง
+- Node 24.11 or later (below 25), with `npm ci` already run in `line_telegram_bridge/`
+- A spare LINE account (logged in on a phone and, if possible, on LINE desktop too)
+- One other account that is a friend of the spare account
+- One test group with both accounts in it
+- A small `.jpg`/`.png` image and a `.pdf`/`.txt` file to send
 
-## คำสั่ง
+## Commands
 
-รันจากโฟลเดอร์ `line_telegram_bridge/`
+Run these from `line_telegram_bridge/`.
 
 ```powershell
 node spike/line-spike.ts help
-node spike/line-spike.ts login                 # สแกน QR ครั้งเดียว (ไม่ retry เอง)
-node spike/line-spike.ts login --force         # login ใหม่ทับ session เดิม
-node spike/line-spike.ts run --show-text       # ต่อด้วย token เดิมแล้วฟังข้อความ
-node spike/line-spike.ts run --debug           # แสดงชื่อ event ภายในของ library ด้วย
+node spike/line-spike.ts login                 # scan the QR once (never retries by itself)
+node spike/line-spike.ts login --force         # log in again, replacing the saved session
+node spike/line-spike.ts run --show-text       # connect with the saved token and listen
+node spike/line-spike.ts run --debug           # also show the library's internal event names
 ```
 
-คำสั่งระหว่าง `run` (ต้องพิมพ์ `chats` ก่อนเพื่อให้ได้เลข `<n>`)
-ส่งได้เฉพาะแชตที่มีข้อความเข้ามาหลังเปิด `run` ครั้งนี้ และเลขเปลี่ยนได้ทุกครั้งที่พิมพ์ `chats`
+Commands during `run` (type `chats` first to get the `<n>` numbers).
+You can only send to chats that received a message since this `run` started, and the numbers can change every time you type `chats`.
 
 ```
-chats                            รายชื่อแชตและสถานะ mute
-send <n> <ข้อความ>
-reply <n> <ข้อความ>               reply ข้อความล่าสุดที่รับจากแชตนั้น (หลังเปิด run ครั้งนี้)
-image <n> <path> [plain|e2ee]    ไม่ระบุ = เลือกจากข้อความล่าสุดในแชต
+chats                            list chats and their mute state
+send <n> <text>
+reply <n> <text>                 reply to the last message received in that chat (since this run started)
+image <n> <path> [plain|e2ee]    if omitted, chosen from the last message in the chat
 file <n> <path> [plain|e2ee]
-save                             บันทึกสื่อล่าสุดที่รับไว้ใน spike/.data/
-status                           ping/sync ล่าสุด, reconnect, cursor
-quit                             (หรือ Ctrl+C) บันทึก cursor แล้วออก
+save                             save the last received media in spike/.data/
+status                           last ping/sync, reconnects, cursor
+quit                             (or Ctrl+C) save the cursor and exit
 ```
 
-`spike/.data/session.json` มี token และกุญแจ E2EE ห้ามส่งให้ใครหรือ commit
-(อยู่ใน `.gitignore` แล้ว บน Windows สิทธิ์ 0600 ไม่มีผลจริง)
-`--show-text` แสดงเนื้อความบนจอ อย่าเก็บ output นั้นไว้ถ้ามีข้อความส่วนตัว
+`spike/.data/session.json` contains the token and E2EE keys. Never share or commit it.
+(It is already in `.gitignore`. On Windows, mode 0600 has no real effect.)
+`--show-text` prints message text on screen. Do not keep that output if it contains private messages.
 
-## Checklist go/no-go
+## Go/no-go checklist
 
-ต้องผ่านครบทุกข้อ ถ้าไม่ผ่านให้หยุดและคุยกันก่อน
+Every item must pass. If one fails, stop and discuss it before going on.
 
-| # | ข้อ | วิธีทดสอบ | ผลที่ต้องได้ | ผ่าน? |
+| # | Item | How to test | Expected result | Pass? |
 |---|---|---|---|---|
-| 1 | QR login | `login` แล้วสแกน ใส่ PIN บนมือถือ | ขึ้น `login ok`, ไฟล์ `.data/login-qr.png` ถูกลบ | |
-| 2 | เริ่มใหม่ด้วย token เดิม | `run`, `quit`, `run` อีกครั้ง | ขึ้น `resumed with saved token` ไม่ถาม QR | |
-| 3 | 1:1 รับ, Letter Sealing เปิด | คู่สนทนาส่งข้อความ | `RECEIVE_MESSAGE in 1:1 … e2ee=yes decrypt=ok` | |
-| 4 | 1:1 ส่ง/reply, เปิด | `send`, `reply` | ปลายทางได้รับ, reply อ้างข้อความถูก, มี `echo … same id` | |
-| 5 | กลุ่ม รับ/ส่ง, เปิด | ทำแบบข้อ 3–4 ในกลุ่ม | เหมือนกัน แต่เป็น `group` | |
-| 6 | 1:1 รับ/ส่ง, ปิด | ปิด Letter Sealing (ตั้งค่า > ความเป็นส่วนตัว) ที่ทั้งสองบัญชี, `quit`, `run`, ทำซ้ำข้อ 3–4 | `e2ee=no` และส่งถึง ถ้าแอปไม่มีสวิตช์ให้ปิด จดว่า "ทดสอบไม่ได้" | |
-| 7 | กลุ่ม รับ/ส่ง, ปิด | เหมือนข้อ 6 ในกลุ่ม | เหมือนกัน | |
-| 8 | ส่งจากมือถือเราเอง | พิมพ์จาก LINE บัญชีสำรองบนมือถือ | เห็น `SEND_MESSAGE out … decrypt=ok` | |
-| 9 | รับรูป | คู่สนทนาส่งรูป (1:1 และกลุ่ม) แล้ว `save` | `ct=IMAGE`, ไฟล์ใน `.data/` เปิดดูได้ | |
-| 10 | ส่งรูปและไฟล์ | `image <n> …`, `file <n> …` (1:1 และกลุ่ม) | เปิดได้ที่ปลายทาง ดู route ที่พิมพ์ (`e2ee`/`plain`) | |
-| 11 | สถานะ mute | ปิดเสียง 1 เพื่อนและ 1 กลุ่มในมือถือ รอสักครู่ แล้ว `chats` จากนั้นเปิดเสียงแล้ว `chats` อีกครั้ง | ค่า `muted=` หรือ `notifSetting=` เปลี่ยนตาม จดว่าช่องไหนตรง และค่า `Contact.settings` ดิบ | |
-| 12 | ปิด 10 นาทีแล้วรับข้อความค้าง | ให้มีข้อความเข้าอย่างน้อย 1 ข้อความก่อน, `quit`, ส่ง 1:1 และกลุ่มรวม ~5 ข้อความ, รอ 10 นาที, `run --show-text` | มาครบทุกข้อความ ไม่ซ้ำ ถอดรหัสได้ และ `catch-up so far` ตรงกับจำนวน | |
-| 13 | LINE มือถือและเดสก์ท็อปไม่หลุด | ตรวจหลังข้อ 1 และหลังจบทุกข้อ | ยัง login อยู่ทั้งคู่ ส่ง/รับได้ปกติ | |
-| 14 | (เสริม) stream หลุดแล้วกลับเอง | ปิดเน็ต 3 นาทีระหว่าง `run` แล้วเปิด, ให้ส่งข้อความ, พิมพ์ `status` | ข้อความมาโดยไม่ต้อง restart ถ้าไม่มา จดไว้ (ต้องทำ watchdog เอง) | |
-| 15 | (เสริม) ถูกถอดอุปกรณ์ | ออกจากระบบอุปกรณ์นี้จากมือถือ รอ 1–2 นาที | ขึ้น `session หลุด` แล้วจบ ไม่มี QR ใหม่เอง | |
+| 1 | QR login | `login`, scan, enter the PIN on the phone | Shows `login ok`; `.data/login-qr.png` is deleted | |
+| 2 | Restart with the same token | `run`, `quit`, `run` again | Shows `resumed with saved token` and asks for no QR | |
+| 3 | 1:1 receive, Letter Sealing on | The other account sends a message | `RECEIVE_MESSAGE in 1:1 … e2ee=yes decrypt=ok` | |
+| 4 | 1:1 send/reply, on | `send`, `reply` | Delivered, the reply quotes the right message, and `echo … same id` appears | |
+| 5 | Group receive/send, on | Items 3–4 in the group | The same, but with `group` | |
+| 6 | 1:1 receive/send, off | Turn Letter Sealing off (Settings > Privacy) on both accounts, `quit`, `run`, repeat items 3–4 | `e2ee=no` and delivered. If the app has no switch for it, note "cannot test" | |
+| 7 | Group receive/send, off | Item 6 in the group | The same | |
+| 8 | Sent from our own phone | Type in LINE on the spare account's phone | `SEND_MESSAGE out … decrypt=ok` appears | |
+| 9 | Receive an image | The other account sends an image (1:1 and group), then `save` | `ct=IMAGE`; the file in `.data/` opens | |
+| 10 | Send an image and a file | `image <n> …`, `file <n> …` (1:1 and group) | Opens at the other end. Note the printed route (`e2ee`/`plain`) | |
+| 11 | Mute state | Mute 1 friend and 1 group on the phone, wait a little, `chats`, then unmute and `chats` again | `muted=` or `notifSetting=` changes to match. Note which field is right and the raw `Contact.settings` value | |
+| 12 | Stopped for 10 minutes, then catching up | Receive at least 1 message first, `quit`, send about 5 messages across 1:1 and group, wait 10 minutes, `run --show-text` | All arrive, no duplicates, decrypted, and `catch-up so far` matches the count | |
+| 13 | LINE on phone and desktop stays logged in | Check after item 1 and after all items | Both still logged in, sending and receiving normally | |
+| 14 | (Extra) Stream recovers after a drop | Turn the network off for 3 minutes during `run`, turn it on, have a message sent, type `status` | The message arrives without a restart. If not, note it (we then need our own watchdog) | |
+| 15 | (Extra) Device removed | Log this device out from the phone, wait 1–2 minutes | Shows `session lost` and exits, with no new QR by itself | |
 
-ข้อ 6–7, 14–15 ควรทำท้ายสุด (ข้อ 15 ต้อง `login --force` ใหม่)
+Do items 6–7 and 14–15 last (item 15 needs a new `login --force`).
 
-## สิ่งที่ควรจดกลับมา
+## What to report back
 
-บรรทัด `sync #1: …` ของการรันครั้งแรก (revision 0 ได้อะไร), บรรทัดที่ขึ้น `!`,
-ค่า mute ดิบ และ route ที่ใช้ส่งรูป/ไฟล์
+The `sync #1: …` line from the first run (what revision 0 returns), any lines starting with `!`,
+the raw mute values, and the route used to send images and files.

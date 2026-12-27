@@ -1,0 +1,8 @@
+node_modules/
+line_telegram_bridge/spike/.data/
+.data/
+*.db
+*.db-*
+session.json
+options.json
+.env*

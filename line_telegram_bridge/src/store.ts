@@ -234,6 +234,11 @@ export class Store {
     return this.#get<ChatRow>(`SELECT ${CHAT_COLUMNS} FROM chats WHERE mid = ?`, mid);
   }
 
+  ensureChat(mid: string): ChatRow {
+    this.#run("INSERT OR IGNORE INTO chats (mid) VALUES (?)", mid);
+    return this.chat(mid)!;
+  }
+
   chatByTopic(topicId: number): ChatRow | undefined {
     return this.#get<ChatRow>(`SELECT ${CHAT_COLUMNS} FROM chats WHERE topic_id = ?`, topicId);
   }

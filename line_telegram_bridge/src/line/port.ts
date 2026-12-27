@@ -66,7 +66,9 @@ export interface LinePort {
   /** Throwing means "try again later", except LineRejectedError which is final. */
   decode(payload: Uint8Array): Promise<LineEvent>;
   /** Media and stickers. Same error rules as decode. */
+  // `event` is the very object decode() returned, not a copy: adapters may key on it.
   download(event: LineEvent): Promise<LineFile>;
+  /** LineRejectedError: LINE refuses to describe this chat (a room, a group we left). */
   getChat(mid: string): Promise<LineChat>;
   /** messageId null means the echo of this send cannot be recognised, so it will show up again. */
   sendText(chatMid: string, text: string, opts?: { replyTo?: string }): Promise<LineSendResult>;

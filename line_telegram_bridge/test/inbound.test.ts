@@ -367,3 +367,21 @@ test("a group setup problem keeps messages pending, notifies once, and delivers 
   await w.clock.advance(10 * 60_000);
   assert.equal(warnings(), 2);
 });
+
+test("rule 8: a refused chat lookup keeps what is known, and falls back only for an unknown chat", async (t) => {
+  const w = setup(t);
+  w.line.chats.set("c1", { kind: "group", name: "Muted", muted: true, official: false });
+  await w.start();
+  w.line.emit("c1", "a");
+  await flush();
+  await w.clock.advance(11 * 60_000);
+  w.line.fail.getChat = [new LineRejectedError()];
+  w.line.emit("c1", "b");
+  await flush();
+  assert.equal(w.tg.topics.length, 0, "still muted");
+  w.line.fail.getChat = [new LineRejectedError()];
+  w.line.emit("cabcd", "c");
+  await flush();
+  assert.deepEqual(w.tg.topics.map((x) => x.name), ["LINE abcd"]);
+  assert.deepEqual(w.tg.texts(), ["Somchai: c"]);
+});

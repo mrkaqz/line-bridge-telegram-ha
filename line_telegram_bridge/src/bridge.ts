@@ -341,7 +341,12 @@ export class Bridge {
     try {
       this.#store.saveChatInfo(mid, await this.#line.getChat(mid), this.#clock.now());
     } catch (error) {
-      if (!known) throw error;
+      if (!known) {
+        if (!(error instanceof LineRejectedError)) throw error;
+        // Better an unnamed chat than lost messages. Not saved, so the next message asks again.
+        const kind = mid.startsWith("c") ? "group" : mid.startsWith("r") ? "room" : "user";
+        return { ...this.#store.ensureChat(mid), kind, name: `LINE ${mid.slice(-4)}` };
+      }
       this.#log("chat_info_stale", { chat: maskId(mid), error: errorName(error) });
     }
     return this.#store.chat(mid)!;
